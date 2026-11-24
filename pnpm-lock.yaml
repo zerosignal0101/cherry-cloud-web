@@ -289,8 +289,8 @@ importers:
         specifier: 6.15.0
         version: 6.15.0(ws@8.21.3)(zod@4.4.3)
       '@cherrystudio/provider-registry':
-        specifier: 0.7.1
-        version: 0.7.1(zod@4.4.3)
+        specifier: 0.8.1
+        version: 0.8.1(zod@4.4.3)
       '@cherrystudio/remote-protocol':
         specifier: 0.8.0
         version: 0.8.0(zod@4.4.3)
@@ -2226,8 +2226,8 @@ packages:
       zod:
         optional: true
 
-  '@cherrystudio/provider-registry@0.7.1':
-    resolution: {integrity: sha512-OBREYkrooZlxoWlM93wVnh9DhrTvjGJIdwpUrODU2C5ZeySZvAyRKuNiV3KfO3mcJ9wiwxU40OttRHLv4tfpdw==}
+  '@cherrystudio/provider-registry@0.8.1':
+    resolution: {integrity: sha512-gcObE4KvyefPiwIs3BrSEJnNBPNLrG9RLJ/iuxe0jP6u4WA26rYGZiRK2RvyqkePbbdb+0kW98j8kAZeUDiqWA==}
     peerDependencies:
       zod: ^4.4.3
 
@@ -15254,7 +15254,7 @@ snapshots:
       ws: 8.21.3
       zod: 4.4.3
 
-  '@cherrystudio/provider-registry@0.7.1(zod@4.4.3)':
+  '@cherrystudio/provider-registry@0.8.1(zod@4.4.3)':
     dependencies:
       semver: 7.7.1
       zod: 4.4.3

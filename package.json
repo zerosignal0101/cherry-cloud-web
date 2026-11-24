@@ -53,7 +53,7 @@
     "@cherrystudio/extension-table-plus": "3.0.15",
     "@cherrystudio/file-preview": "workspace:*",
     "@cherrystudio/openai": "6.15.0",
-    "@cherrystudio/provider-registry": "0.7.1",
+    "@cherrystudio/provider-registry": "0.8.1",
     "@cherrystudio/remote-protocol": "0.8.0",
     "@cherrystudio/remote-transport": "0.2.6",
     "@cherrystudio/ui": "workspace:*",
