@@ -12,6 +12,10 @@ overrides:
   # holds across every provider package (matches upstream).
   "@ai-sdk/provider": 3.0.19
   "@ai-sdk/provider-utils": 4.0.64
+  # Security updates carried over from the upstream workspace.
+  tinypool: 2.2.0
+  "concurrently>shell-quote": 1.12.0
+  "@xmldom/xmldom@>=0.8.0 <0.8.15": 0.8.15
 
 minimumReleaseAgeExclude:
   - "@cherrystudio/ai-core@2.5.2"
