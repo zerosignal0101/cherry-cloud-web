@@ -66,6 +66,7 @@ import type {
 import { createUniqueModelId, CURRENCY, ReasoningSummarySchema } from '@shared/data/types/model'
 import type { EndpointConfig, Provider, ProviderWebsites } from '@shared/data/types/provider'
 import { projectModelParameterSupport } from '@shared/utils/model'
+import { stripModelIdDecorations } from '@shared/utils/modelIdDecoration'
 
 import { getDataService, registerDataService } from './dataServiceRegistry'
 import { resolveRegistryPaths } from './utils/registryDataPaths'
@@ -1027,7 +1028,7 @@ class ProviderRegistryService {
     let matchedOverride: ProtoProviderModelOverride | null = null
     for (const providerId of providerIds) {
       for (const modelId of modelIds) {
-        const candidate = this.getLoader().findOverride(providerId, modelId)
+        const candidate = this.findRegistryOverride(providerId, modelId)
         contract = effectiveEndpoint ? candidate?.reasoningContracts?.[effectiveEndpoint] : undefined
         if (contract) matchedOverride = candidate
         if (contract) break
@@ -1035,7 +1036,7 @@ class ProviderRegistryService {
       if (contract) break
     }
 
-    const presetReasoning = this.getLoader().findModel(matchedOverride?.modelId ?? model.presetModelId ?? '')?.reasoning
+    const presetReasoning = this.findRegistryModel(matchedOverride?.modelId ?? model.presetModelId ?? '')?.reasoning
     const support = mergeReasoningSupport(presetReasoning ?? model.reasoning, contract?.support)
     if (support && model.userDefaultReasoningEffort !== undefined) {
       support.defaultEffort = model.userDefaultReasoningEffort
@@ -1047,8 +1048,7 @@ class ProviderRegistryService {
     // Without this the row silently takes the newer wire and Claude <=4.5 /
     // Gemini 2.x emit a dialect their API rejects. Support resolution above is
     // untouched: controls still come from the row, only the dialect is looked up.
-    const wireDialect =
-      support?.wireDialect ?? this.getLoader().findModel(model.apiModelId ?? '')?.reasoning?.wireDialect
+    const wireDialect = support?.wireDialect ?? this.findRegistryModel(model.apiModelId ?? '')?.reasoning?.wireDialect
 
     const resolved = resolveReasoningProfileFromRegistry({
       endpointType: effectiveEndpoint,
@@ -1084,7 +1084,7 @@ class ProviderRegistryService {
     let override: ProtoProviderModelOverride | null = null
     for (const providerId of providerIds) {
       for (const modelId of modelIds) {
-        const candidate = this.getLoader().findOverride(providerId, modelId)
+        const candidate = this.findRegistryOverride(providerId, modelId)
         if (candidate?.requestControls?.serviceTier) {
           override = candidate
           break
@@ -1124,6 +1124,20 @@ class ProviderRegistryService {
     return this.resolveModel(this.getEffectiveProviderContext(providerId), modelId)
   }
 
+  /**
+   * Local adaptation (Web fork): relay providers serve decorated ids
+   * (`[AIS][次][0.08][抗截断] gemini-4-neon`) while the registry is keyed by the
+   * bare id. Lookups strip the leading channel tags; a resolved model still keeps
+   * the decorated id as its `apiModelId`, so the wire request is unchanged.
+   */
+  private findRegistryModel(modelId: string) {
+    return this.getLoader().findModel(stripModelIdDecorations(modelId))
+  }
+
+  private findRegistryOverride(providerId: string, modelId: string) {
+    return this.getLoader().findOverride(providerId, stripModelIdDecorations(modelId))
+  }
+
   /** Resolve registry metadata from explicit provider context without querying SQLite. */
   resolveModel(
     providerContext: ReasoningProviderContext,
@@ -1135,7 +1149,6 @@ class ProviderRegistryService {
     reasoningProfile: ResolvedReasoningProfile
     serviceTierControl?: ResolvedServiceTierControl
   } {
-    const loader = this.getLoader()
     const presetProvider = this.resolveProviderPreset(providerContext.id, providerContext.presetProviderId)
     if (presetProvider?.modelResolution?.source === 'provider') {
       return {
@@ -1155,15 +1168,20 @@ class ProviderRegistryService {
         reasoningProfile: resolveReasoningProfileFromRegistry({ endpointType: undefined, format: { type: 'none' } })
       }
     }
-    const registryOverride = presetProvider ? loader.findOverride(presetProvider.id, modelId) : null
+    const registryOverride = presetProvider ? this.findRegistryOverride(presetProvider.id, modelId) : null
     const presetModel =
-      loader.findModel(registryOverride?.modelId ?? modelId) ??
+      this.findRegistryModel(registryOverride?.modelId ?? modelId) ??
       (registryOverride ? synthesizePresetFromOverride(registryOverride) : null)
 
     return {
       presetModel,
       registryOverride,
-      reasoningProfile: this.resolveProfileForModelData(providerContext, presetModel, registryOverride, modelId),
+      reasoningProfile: this.resolveProfileForModelData(
+        providerContext,
+        presetModel,
+        registryOverride,
+        stripModelIdDecorations(modelId)
+      ),
       serviceTierControl: this.resolveServiceTierControlForModelData(providerContext, registryOverride)
     }
   }

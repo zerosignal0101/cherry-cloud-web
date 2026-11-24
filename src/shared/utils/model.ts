@@ -16,6 +16,16 @@ import { CHERRYAI_PROVIDER_ID, isManagedCherryAiDefaultModel } from '@shared/dat
 import type { Model, ParameterSupport, RuntimeParameterSupport } from '@shared/data/types/model'
 import { MODEL_CAPABILITY, parseUniqueModelId } from '@shared/data/types/model'
 
+import { stripModelIdDecorations } from './modelIdDecoration'
+
+/**
+ * Local adaptation (Web fork): relay providers prefix the wire id with channel
+ * tags (`[AIS][次][0.08][抗截断] gemini-4-neon`). Every id predicate below anchors
+ * at the start of the id, so they must see it without those tags — otherwise the
+ * model is misread as an unknown custom model. The wire id itself keeps its tags.
+ */
+const getMatchableModelId = (model: Model): string => stripModelIdDecorations(getRawModelId(model))
+
 /** Check if model has reasoning capability */
 export const isReasoningModel = (model: Model): boolean =>
   model.capabilities.includes(MODEL_CAPABILITY.REASONING) || model.reasoning != null
@@ -163,7 +173,7 @@ export const isSupportTopPModel = (model: Model): boolean =>
 /** Whether temperature and top_p are mutually exclusive for this model */
 export const isTemperatureTopPMutuallyExclusiveModel = (model: Model): boolean => {
   // Claude 4.5 reasoning models require this constraint
-  const id = getRawModelId(model)
+  const id = getMatchableModelId(model)
   return /claude-(sonnet|opus|haiku)-4(-|.)5(?:-[\w-]+)?$/i.test(getLowerBaseModelName(id, '/'))
 }
 
@@ -175,7 +185,7 @@ export const isMaxTemperatureOneModel = (model: Model): boolean => {
     return max <= 1
   }
   // Fallback: infer from model family
-  const id = getLowerBaseModelName(getRawModelId(model))
+  const id = getLowerBaseModelName(getMatchableModelId(model))
   return id.startsWith('claude') || id.includes('glm') || id.includes('kimi') || id.includes('moonshot')
 }
 
@@ -218,11 +228,11 @@ export const supportsDynamicallyLoadedTools = (apiModelId: string): boolean => {
 
 /** Check if model is an Anthropic/Claude model */
 export const isAnthropicModel = (model: Model): boolean =>
-  VENDOR_PATTERNS.anthropic.test(getLowerBaseModelName(getRawModelId(model)))
+  VENDOR_PATTERNS.anthropic.test(getLowerBaseModelName(getMatchableModelId(model)))
 
 /** Check if model is a Gemini model */
 export const isGeminiModel = (model: Model): boolean =>
-  VENDOR_PATTERNS.gemini.test(getLowerBaseModelName(getRawModelId(model)))
+  VENDOR_PATTERNS.gemini.test(getLowerBaseModelName(getMatchableModelId(model)))
 
 /**
  * Check if a raw model id is Gemini 3 series. The `*-latest` aliases resolve to
@@ -234,70 +244,70 @@ export const isGemini3ModelId = (modelId: string): boolean => {
 }
 
 /** Check if model is Gemini 3 series (sub-family of Gemini, ID-specific). */
-export const isGemini3Model = (model: Model): boolean => isGemini3ModelId(getRawModelId(model))
+export const isGemini3Model = (model: Model): boolean => isGemini3ModelId(getMatchableModelId(model))
 
 /** Gemini 4 uses level-based thinking and ignores sampling parameters. */
 export const isGemini4Model = (model: Model): boolean =>
-  /^gemini-4(?:[.-]|$)/.test(getLowerBaseModelName(getRawModelId(model)))
+  /^gemini-4(?:[.-]|$)/.test(getLowerBaseModelName(getMatchableModelId(model)))
 
 /** Check if model is a Grok model */
 export const isGrokModel = (model: Model): boolean =>
-  VENDOR_PATTERNS.grok.test(getLowerBaseModelName(getRawModelId(model)))
+  VENDOR_PATTERNS.grok.test(getLowerBaseModelName(getMatchableModelId(model)))
 
 /** Check if model is an OpenAI model (GPT or o-series) */
 export const isOpenAIModel = (model: Model): boolean =>
-  VENDOR_PATTERNS.openai.test(getLowerBaseModelName(getRawModelId(model)))
+  VENDOR_PATTERNS.openai.test(getLowerBaseModelName(getMatchableModelId(model)))
 
 /** Check if model is an OpenAI LLM model (excludes image-generation GPT-4o variants) */
 export const isOpenAILLMModel = (model: Model): boolean => {
   if (!isOpenAIModel(model)) return false
-  return !getLowerBaseModelName(getRawModelId(model)).includes('gpt-4o-image')
+  return !getLowerBaseModelName(getMatchableModelId(model)).includes('gpt-4o-image')
 }
 
 /** Check if model is a Qwen family model (all variants, including qwq/qvq). */
 export const isQwenModel = (model: Model): boolean =>
-  VENDOR_PATTERNS.qwen.test(getLowerBaseModelName(getRawModelId(model), '/'))
+  VENDOR_PATTERNS.qwen.test(getLowerBaseModelName(getMatchableModelId(model), '/'))
 
 /** Check if model is a DeepSeek model. */
 export const isDeepSeekModel = (model?: Model): boolean => {
   if (!model) return false
-  if (VENDOR_PATTERNS.deepseek.test(getLowerBaseModelName(getRawModelId(model), '/'))) return true
+  if (VENDOR_PATTERNS.deepseek.test(getLowerBaseModelName(getMatchableModelId(model), '/'))) return true
   if (model.providerId === 'deepseek') return true
   return model.name ? VENDOR_PATTERNS.deepseek.test(model.name.toLowerCase()) : false
 }
 
 /** Check if model supports web search in chat completion mode only */
 export const isOpenAIWebSearchChatCompletionOnlyModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model))
+  const id = getLowerBaseModelName(getMatchableModelId(model))
   return id.includes('gpt-4o-search-preview') || id.includes('gpt-4o-mini-search-preview')
 }
 
 /** Check if model is OpenAI deep research model (requires openai/openai-chat provider) */
 export const isOpenAIDeepResearchModel = (model: Model): boolean => {
   if (model.providerId !== 'openai' && model.providerId !== 'openai-chat') return false
-  return /deep[-_]?research/.test(getLowerBaseModelName(getRawModelId(model), '/'))
+  return /deep[-_]?research/.test(getLowerBaseModelName(getMatchableModelId(model), '/'))
 }
 
 /** GPT-5 family (gpt-5, gpt-5.1, gpt-5.2, etc.) */
 export const isGPT5FamilyModel = (model: Model): boolean =>
-  getLowerBaseModelName(getRawModelId(model)).includes('gpt-5')
+  getLowerBaseModelName(getMatchableModelId(model)).includes('gpt-5')
 
 /** GPT-5 base series (not sub-versions like gpt-5.1) */
 export const isGPT5SeriesModel = (model: Model): boolean =>
-  /gpt-5(?!\.\d)/.test(getLowerBaseModelName(getRawModelId(model)))
+  /gpt-5(?!\.\d)/.test(getLowerBaseModelName(getMatchableModelId(model)))
 
 export const isGPT51SeriesModel = (model: Model): boolean =>
-  getLowerBaseModelName(getRawModelId(model)).includes('gpt-5.1')
+  getLowerBaseModelName(getMatchableModelId(model)).includes('gpt-5.1')
 
 export const isGPT52SeriesModel = (model: Model): boolean =>
-  getLowerBaseModelName(getRawModelId(model)).includes('gpt-5.2')
+  getLowerBaseModelName(getMatchableModelId(model)).includes('gpt-5.2')
 
 /** GPT-5 family models support verbosity */
 export const isSupportVerbosityModel = isGPT5FamilyModel
 
 /** Check if model supports flex service tier */
 export const isSupportFlexServiceTierModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model))
+  const id = getLowerBaseModelName(getMatchableModelId(model))
   return (id.includes('o3') && !id.includes('o3-mini')) || id.includes('o4-mini') || id.includes('gpt-5')
 }
 
@@ -321,25 +331,25 @@ export const isSupportedThinkingTokenClaudeModel = (model: Model): boolean =>
 
 /** Check if model is Claude 4 series */
 export const isClaude4SeriesModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model), '/')
+  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
   return /claude-(sonnet|opus|haiku)-4(?:[.-]\d+)?(?:[@\-:][\w\-:]+)?$/i.test(id)
 }
 
 /** Check if model is Claude 4.6 series */
 export const isClaude46SeriesModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model), '/')
+  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
   return /(?:anthropic\.)?claude-(?:opus|sonnet)-4[.-]6(?:[@\-:][\w\-:]+)?$/i.test(id)
 }
 
 /** Check if model is Claude Opus 4.7. Rejects temperature/top_p/top_k and natively supports xhigh reasoning effort. */
 export const isClaude47SeriesModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model), '/')
+  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
   return /(?:anthropic\.)?claude-opus-4[.-]7(?:[@\-:][\w\-:]+)?$/i.test(id)
 }
 
 /** Check if model rejects temperature/top_p/top_k: Claude Opus 4.7+, Claude 5.x, Fable and Mythos. */
 export const isClaudeFixedSamplingModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model), '/')
+  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
   return /(?:anthropic\.)?claude-(?:opus-4[.-](?:[7-9]|1\d)|(?:opus|sonnet|haiku|fable|mythos)-[5-9](?:[.-]\d+)?|(?:fable|mythos)-(?:latest|preview))(?:[@\-:][\w\-:]+)?$/i.test(
     id
   )
@@ -347,16 +357,17 @@ export const isClaudeFixedSamplingModel = (model: Model): boolean => {
 
 /** Check if model is Claude 4.5 reasoning */
 export const isClaude45ReasoningModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getRawModelId(model), '/')
+  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
   return /claude-(sonnet|opus|haiku)-4(-|.)5(?:-[\w-]+)?$/i.test(id)
 }
 
 /** Check if model is Qwen MT (machine translation) */
-export const isQwenMTModel = (model: Model): boolean => getLowerBaseModelName(getRawModelId(model)).includes('qwen-mt')
+export const isQwenMTModel = (model: Model): boolean =>
+  getLowerBaseModelName(getMatchableModelId(model)).includes('qwen-mt')
 
 /** Check if model is Qwen 3.5-3.9 series */
 export const isQwen35to39Model = (model: Model): boolean =>
-  /^qwen3\.[5-9]/.test(getLowerBaseModelName(getRawModelId(model), '/'))
+  /^qwen3\.[5-9]/.test(getLowerBaseModelName(getMatchableModelId(model), '/'))
 
 /**
  * Qwen thinking-token knob support. Semantically distinct from
@@ -370,7 +381,7 @@ export const isQwen35to39Model = (model: Model): boolean =>
  */
 export const isSupportedThinkingTokenQwenModel = (model: Model): boolean => {
   if (!isQwenModel(model)) return false
-  const id = getLowerBaseModelName(getRawModelId(model), '/')
+  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
   if (['coder', 'asr', 'tts', 'reranker', 'embedding', 'instruct', 'thinking'].some((f) => id.includes(f))) {
     return false
   }
@@ -391,7 +402,7 @@ export const isPureGenerateImageModel = (model: Model): boolean => {
 export const getModelSupportedVerbosity = (model: Model | undefined | null): (string | null | undefined)[] => {
   if (!model || !isSupportVerbosityModel(model)) return [undefined]
 
-  const id = getLowerBaseModelName(getRawModelId(model))
+  const id = getLowerBaseModelName(getMatchableModelId(model))
 
   // Filter out models that do not support verbosity
   if (!isGPT5FamilyModel(model)) return [undefined]

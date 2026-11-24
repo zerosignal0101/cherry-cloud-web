@@ -9,6 +9,8 @@ import {
   isFunctionCallingModel,
   isGatewayRoutableModel,
   isGenerateImageModel,
+  isGemini4Model,
+  isGeminiModel,
   isNonChatModel,
   isReasoningModel,
   isRerankModel,
@@ -180,5 +182,25 @@ describe('shared model capability helpers', () => {
     ])('classifies %s as %s', (modelId, expected) => {
       expect(supportsDynamicallyLoadedTools(modelId)).toBe(expected)
     })
+  })
+})
+
+describe('relay-decorated model ids', () => {
+  const decorated = (apiModelId: string): Model => ({
+    ...createModel(),
+    id: `ais::${apiModelId}`,
+    providerId: 'ais',
+    apiModelId,
+    name: apiModelId
+  })
+
+  it('recognizes a channel-tagged Gemini 4 id as Gemini 4', () => {
+    const model = decorated('[AIS][次][0.08][抗截断] gemini-4-neon')
+    expect(isGeminiModel(model)).toBe(true)
+    expect(isGemini4Model(model)).toBe(true)
+  })
+
+  it('leaves the wire id untouched', () => {
+    expect(getRawModelId(decorated('[AIS] gemini-4-carbon'))).toBe('[AIS] gemini-4-carbon')
   })
 })
