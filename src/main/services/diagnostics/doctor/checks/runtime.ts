@@ -24,7 +24,9 @@ export const managedTools = defineDoctorCheck({
       status: 'warn',
       attribution: 'user-fixable',
       detail: { variant: 'failed', params: { count: failed.length } },
-      actions: [{ kind: 'navigate', target: '/settings/dependencies' }],
+      // Local adaptation (Web fork): the web shell has no dependencies settings page, so the
+      // operator-facing repair path is a report rather than a dead navigation.
+      actions: [{ kind: 'report' }],
       devMessage: 'Managed tools have a broken installation or failed operation',
       evidence: [{ key: 'tools', value: failed.map((tool) => tool.name).join(', '), dataClass: 'local_only' }]
     }

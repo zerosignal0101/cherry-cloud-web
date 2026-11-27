@@ -1,4 +1,4 @@
-import { application } from '@application'
+import { application, type WebServiceMap } from '@application'
 import { IpcChannel } from '@shared/IpcChannel'
 
 import type { ConnectionRegistry, WebContentsLike } from '../transport/connections'
@@ -91,7 +91,12 @@ export function createWindowManagerBridge(connections: ConnectionRegistry): Wind
 /** Registers the bridge for the lifetime of the server process. */
 export function installWindowManager(connections: ConnectionRegistry): WindowManagerBridge {
   const bridge = createWindowManagerBridge(connections)
-  application.register('WindowManager', bridge)
+  // The registry's `WindowManager` entry describes the desktop window manager, because upstream
+  // call sites are written against it (`open` takes a type argument); this bridge has no windows.
+  // The cast is what the type checker needs to accept the narrower bridge — the linter's wider
+  // inference of `register`'s key does not see that.
+  // eslint-disable-next-line typescript/no-unnecessary-type-assertion
+  application.register('WindowManager', bridge as unknown as WebServiceMap['WindowManager'])
   return bridge
 }
 

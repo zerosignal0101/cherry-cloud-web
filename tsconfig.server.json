@@ -40,6 +40,13 @@
       "@cherrystudio/agent-runtime-pi-durable": ["./src/server/types/pi-packages.d.ts"]
     }
   },
-  "include": ["src/server/**/*", "src/platform/**/*", "src/shared/**/*", "src/main/env.d.ts"],
+  "include": [
+    "src/server/**/*",
+    "src/platform/**/*",
+    "src/shared/**/*",
+    "src/main/env.d.ts",
+    // Ambient types for the optional darwin-only native addon the upstream tree imports.
+    "src/main/utils/nodeMacPermissions.d.ts"
+  ],
   "exclude": ["**/__tests__/**", "**/*.test.ts"]
 }

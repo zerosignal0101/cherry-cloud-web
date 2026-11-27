@@ -94,7 +94,8 @@ describe('runtime-managed-tools', () => {
       status: 'warn',
       attribution: 'user-fixable',
       detail: { variant: 'failed', params: { count: 2 } },
-      actions: [{ kind: 'navigate', target: '/settings/dependencies' }],
+      // Local adaptation (Web fork): no dependencies settings page, so the check reports instead.
+      actions: [{ kind: 'report' }],
       evidence: [{ key: 'tools', value: 'bun, uv', dataClass: 'local_only' }]
     })
   })

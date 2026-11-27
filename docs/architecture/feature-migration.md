@@ -40,7 +40,7 @@
 - Agent 工作区统一到 `WorkspaceService`：`ai.agent.workspace.register` 只接受 `/workspaces/<id>`，DataApi 响应把物理工作区前缀改写为逻辑路径；新建工作区先 `workspace.create` 再注册，不再弹宿主目录选择器。`AgentWorkspaceNamespace` 再把 `/workspaces/<id>` 接到对应工作区行，`file.tree.*` / `file.edit.*` / `file.observe.*` 可浏览系统与用户工作区。
 - `agent.memory.*` 注册；memory 路径投影为 `/agents/<agentId>/...`，`open_folder` 明确拒绝。会话、消息、投影继续使用现有表。
 - 技能与 Agent 运行时的服务端探针验证：ZIP 安装/目录读取、创建 Agent 与会话、发送消息、Pi 调用模型并持久化回复、用量记录、工作区路径脱敏。
-- 明确延后：Claude Code 二进制下载、频道（Telegram/Slack 等）、Doctor/系统诊断、计算机控制。
+- 明确延后：Claude Code 二进制下载、频道（Telegram/Slack 等）、计算机控制。
 
 
 ## 0.4 M13 已完成内容
@@ -106,6 +106,16 @@
 - `FileProcessingService` 与 `TesseractRuntimeService` 加入 Web 生命周期；OCR/文档转换任务与桌面一致，进度经共享缓存 `file_processing.task.*` 同步，过期条目仍可用 `get_task` 读回。
 - 可用处理器按 Web 运行能力收窄：Tesseract（进程内 worker）、PaddleOCR、Mistral（远程 API），以及 MinerU、Doc2X、Open MinerU（远程轮询/探测）。`local-paddleocr` 与 `local-document` 依赖 Electron utility process 与本地 ONNX 模型，不进入列表，避免暴露无法完成下载的入口。
 - `@paddleocr/api-sdk` 补入依赖，PaddleOCR 的两个能力可实际调用；`@napi-rs/system-ocr` 仅补类型声明，`system` 处理器在 Linux 上本就不满足 `isSupported()`。
+
+## 0.9 系统诊断（Doctor）已完成内容
+
+- 检查在服务端执行：`DoctorService` 以 `WhenReady` 进入 Web 生命周期，`DoctorAgentService`（依赖 `DoctorService`）随其后；`diagnostics.doctor.*`、`diagnostics.doctor.agent.*`、`diagnostics.bundle.*` 与 `diagnostics.report.refresh` 全部注册进 RPC（`src/server/routes/diagnostics.ts`）。此前这些路由没有注册，错误详情打开“诊断”时 `run_contextual` 返回 `ROUTE_NOT_FOUND`，界面只能报“无法启动系统诊断”。
+- 结果仍走共享缓存 `doctorStateCacheKey(scope)`，浏览器用 `useSharedCacheValue` 读取，与桌面协议一致，没有新增事件通道。
+- 检查依赖的服务按 Web 能力接线：真实启动 `NetworkService`、`StorageMonitorService`、`BinaryManager`、`DoctorService`、`DoctorAgentService`；`ProxyService` 与 `AppUpdaterService` 用同名 Web 替身（`src/server/ai/webServices.ts`）——前者只报告偏好里的代理状态（Node 出站流量不经过 Chromium 代理），后者的 `queryUpdateAvailability()` 固定返回 `unsupported`。
+- Electron 占位补齐诊断会读到的表面：`net.isOnline`、`session.resolveProxy`、`systemPreferences`、`nativeImage`、`screen`、`app.runningUnderARM64Translation`。
+- 作用域决定检查范围：聊天错误详情走 `run_contextual`，只运行 `any` 或与 subject 事实匹配的检查（provider、network、MCP 相关），不会附带安装、权限、存储等桌面维度；全局诊断（`DoctorDialog`）才扫描全部检查。
+- 桌面专属能力保留但降级：诊断包导出依赖原生保存对话框，服务端没有窗口时表现为取消；“打开路径/重启应用/开发者工具”在服务端无效果。全局诊断里的 `install-native-modules` 会因缺少 `node-screenshots` 报失败（Web 构建不含该原生模块，属于已知限制）；`runtime-managed-tools` 因设置页没有依赖项管理入口，改为“报告问题”动作。
+- 依赖边界：`builtinEndpoints()` 不再从 `AppUpdaterService` 取发布源 URL（该模块会拖入未打包的 `electron-updater`），常量改为在 `endpoints.ts` 本地声明；`node-screenshots` 与 `node-mac-permissions` 走 `src/server/types` 与 `src/main/utils` 的类型声明。
 
 ## 0. 目标与原则
 
@@ -263,7 +273,7 @@
 
 验收：创建 Agent、创建会话、发送消息、流式输出、停止、重试、fork；技能可安装/启用并被运行时发现；会话历史可读；服务重启后会话与工作区仍可用。
 
-**明确延后**：Claude Code 二进制下载、频道（Telegram/Slack 等）、Doctor/系统诊断、计算机控制。
+**明确延后**：Claude Code 二进制下载、频道（Telegram/Slack 等）、计算机控制。（Doctor/系统诊断已补齐，见 §0.9。）
 
 **实现说明（已完成）**
 

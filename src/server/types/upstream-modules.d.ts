@@ -8,6 +8,8 @@
  *   native addons, imported lazily behind platform checks.
  * - `@napi-rs/system-ocr` is the platform OCR binding behind the desktop
  *   `system` processor; it is never loaded on the Linux server.
+ * - `node-screenshots` is the desktop screen capture binding; the web build does
+ *   not install it and ships no screenshot overlay.
  * - `?raw` / `?nodeWorker` are Electron Vite import queries. The server build
  *   resolves them in `vite.server.config.ts`; these declarations give the type
  *   checker the shapes those imports produce.
@@ -59,7 +61,38 @@ declare module '@napi-rs/system-ocr' {
     accuracy: number,
     langs?: string[],
     signal?: AbortSignal
-  ): Promise<{ text: string }>
+  ): Promise<{
+    text: string
+    lines: Array<{
+      text: string
+      boundingBox: { x: number; y: number; width: number; height: number }
+    }>
+  }>
+}
+
+/**
+ * Screen capture binding behind the desktop screenshot overlay and its worker. The web build
+ * does not install it; the doctor's native-module check skips itself when there is no desktop
+ * window manager. Only the surface `screenCapture` reads is declared.
+ */
+declare module 'node-screenshots' {
+  export class Image {
+    readonly width: number
+    readonly height: number
+    toPng(compress?: boolean): Promise<Buffer>
+  }
+  export class Monitor {
+    static all(): Monitor[]
+    id(): number
+    name(): string
+    x(): number
+    y(): number
+    width(): number
+    height(): number
+    scaleFactor(): number
+    isPrimary(): boolean
+    captureImage(): Promise<Image>
+  }
 }
 
 declare module '@paymoapp/electron-shutdown-handler' {

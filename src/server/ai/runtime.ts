@@ -21,12 +21,16 @@ import { PowerService } from '@main/core/power/PowerService'
 import { SchedulerService } from '@main/core/scheduler/SchedulerService'
 import { ApiGatewayService } from '@main/features/apiGateway/ApiGatewayService'
 import { TesseractRuntimeService } from '@main/features/fileProcessing'
+import { BinaryManager } from '@main/services/binaryManager'
 import { CitationPreviewService } from '@main/services/CitationPreviewService'
+import { DoctorAgentService, DoctorService } from '@main/services/diagnostics'
 import { FileEditService } from '@main/services/file/FileEditService'
 import { FileManager } from '@main/services/file/FileManager'
 import { FileObservationService } from '@main/services/file/observation/FileObservationService'
 import { DirectoryTreeManager } from '@main/services/file/tree/DirectoryTreeManager'
+import { NetworkService } from '@main/services/network'
 import { ProviderRegistryUpdaterService } from '@main/services/ProviderRegistryUpdaterService'
+import { StorageMonitorService } from '@main/services/StorageMonitorService'
 import { TrashService } from '@main/services/trash'
 import { WebSearchService } from '@main/services/webSearch/WebSearchService'
 
@@ -36,6 +40,7 @@ import { WebFileProcessingService } from '../features/fileProcessing/WebFileProc
 import { WebNotificationService } from './webNotificationService'
 import {
   WebAnalyticsService,
+  WebAppUpdaterService,
   WebAttachmentPresenceService,
   WebAutomationReplService,
   WebMiniAppRuntimeService,
@@ -43,6 +48,7 @@ import {
   WebClaudeCodeProcessManager,
   WebClaudeCodeWarmQueryManager,
   WebKnowledgeService,
+  WebProxyService,
   WebRemoteAccessService,
   WebIpcApiService,
   WebProtocolService,
@@ -70,6 +76,10 @@ const webServices = [
   WebAutomationReplService,
   WebProtocolService,
   PowerService,
+  WebProxyService,
+  NetworkService,
+  StorageMonitorService,
+  WebAppUpdaterService,
   RuntimeActivityService,
   TraceStorageService,
   SchedulerService,
@@ -101,6 +111,9 @@ const webServices = [
   McpRuntimeService,
   McpCatalogService,
   SkillSubscriptionService,
+  BinaryManager,
+  DoctorService,
+  DoctorAgentService,
   AiStreamManager,
   AiService,
   WebAnalyticsService

@@ -16,6 +16,7 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 
 import { resolveDataDir, resolveDataPaths } from '../dataPaths'
@@ -57,6 +58,8 @@ export const app = {
   /** The server is always a deployed build; dev-only path diversion must not run. */
   isPackaged: true,
   name: 'cherry-cloud-web',
+  /** No Electron helper runs here, so no Rosetta/WOW translation can be in play. */
+  runningUnderARM64Translation: false,
   /**
    * Registry compatibility keys off this value. The check accepts
    * `minAppVersion <= version <= sourceAppVersion`, and the GitCode mirror's
@@ -125,6 +128,36 @@ export const shell = {
 }
 
 /**
+ * macOS TCC queries. The server never captures the screen or automates the
+ * desktop, so a pristine status is the honest answer: no permission is held
+ * because none is ever requested here (the checks are also gated by `isMac`).
+ */
+export const systemPreferences = {
+  getMediaAccessStatus: (_mediaType: 'screen' | 'microphone' | 'camera'): string => 'not-determined',
+  isTrustedAccessibilityClient: (_prompt?: boolean): boolean => false
+}
+
+/**
+ * No Chromium image pipeline exists server-side. The screenshot overlay that
+ * imports this is never constructed; decoding always reports an empty image.
+ */
+export const nativeImage = {
+  createFromBuffer: (_buffer: Buffer): { isEmpty(): boolean } => ({ isEmpty: () => true }),
+  createEmpty: (): { isEmpty(): boolean } => ({ isEmpty: () => true })
+}
+
+/** No displays belong to the server; enumeration is empty and geometry is zero. */
+export const screen = {
+  getAllDisplays: (): unknown[] => [],
+  getPrimaryDisplay: (): { scaleFactor: number; bounds: { x: number; y: number; width: number; height: number } } => ({
+    scaleFactor: 1,
+    bounds: { x: 0, y: 0, width: 0, height: 0 }
+  }),
+  getDisplayNearestPoint: (_point: { x: number; y: number }): { scaleFactor: number } => ({ scaleFactor: 1 }),
+  getCursorScreenPoint: (): { x: number; y: number } => ({ x: 0, y: 0 })
+}
+
+/**
  * Provider requests run on Node's `fetch`, not Chromium's network stack. The
  * one Electron-specific behaviour upstream relies on is the User-Agent
  * smuggling in `src/main/ai/utils/customFetch.ts`: Chromium overwrites the
@@ -142,7 +175,15 @@ export const net = {
     headers.delete('x-cherry-studio-user-agent')
     headers.set('user-agent', userAgent)
     return fetch(new Request(request, { headers }))
-  }
+  },
+  /**
+   * Chromium asks the OS. Server traffic leaves through Node's own stack, so the
+   * honest answer is whether any non-loopback interface can carry it.
+   */
+  isOnline: (): boolean =>
+    Object.values(networkInterfaces()).some((addresses) =>
+      addresses?.some((address) => !address.internal && address.family === 'IPv4')
+    )
 }
 
 interface WebContentsStub {
@@ -182,6 +223,7 @@ function createSessionStub(): {
   clearCodeCaches(_options: unknown): Promise<void>
   flushStorageData(): void
   setProxy(_config: unknown): Promise<void>
+  resolveProxy(_url: string): Promise<string>
   setPermissionRequestHandler(_handler: unknown): void
   setPermissionCheckHandler(_handler: unknown): void
   setDisplayMediaRequestHandler(_handler: unknown): void
@@ -204,6 +246,8 @@ function createSessionStub(): {
     clearCodeCaches: async (): Promise<void> => {},
     flushStorageData: (): void => {},
     setProxy: async (): Promise<void> => {},
+    // No Chromium network stack follows a proxy here; callers only report the route.
+    resolveProxy: async (): Promise<string> => 'DIRECT',
     setPermissionRequestHandler: (): void => {},
     setPermissionCheckHandler: (): void => {},
     setDisplayMediaRequestHandler: (): void => {},
@@ -217,6 +261,16 @@ function createSessionStub(): {
 
 const partitionSessions = new Map<string, ReturnType<typeof createSessionStub>>()
 const defaultSession = createSessionStub()
+
+/**
+ * Default-session scheme handlers. The media protocol is a desktop-only path — the web shell
+ * serves attachments over `/media/:id` — but `MediaProtocolService` is still reached through
+ * the screenshot module the doctor imports, so it needs the surface to load in the bundle.
+ */
+export const protocol = {
+  handle: (_scheme: string, _handler: unknown): void => {},
+  unhandle: (_scheme: string): void => {}
+}
 
 export const session = {
   defaultSession,
@@ -355,10 +409,14 @@ export default {
   ipcMain,
   dialog,
   shell,
+  systemPreferences,
+  nativeImage,
+  screen,
   clipboard,
   ClipboardItem,
   nativeTheme,
   net,
+  protocol,
   session,
   webContents,
   safeStorage,

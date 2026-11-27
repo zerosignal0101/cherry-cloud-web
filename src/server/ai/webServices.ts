@@ -15,6 +15,7 @@ import {
 import { sweepAbandonedStaging } from '@main/features/miniApp/install/installer'
 import { recoverInterruptedPublishes } from '@main/features/miniApp/install/publishJournal'
 import { MiniAppRuntimeService } from '@main/features/miniApp/runtime/MiniAppRuntimeService'
+import type { ProxyAppliedSnapshot } from '@main/services/proxy/ProxyService'
 import { IpcChannel } from '@shared/IpcChannel'
 
 import type { WindowManagerBridge } from '../data/windowManager'
@@ -100,6 +101,43 @@ export class WebIpcApiService extends BaseService {
 
   broadcastToType(windowType: string, event: string, payload: unknown): void {
     requireBridge().broadcastToType(windowType, IpcChannel.IpcApi_Event, event, payload)
+  }
+}
+
+/**
+ * Proxy preferences survive into the browser build, but provider traffic leaves
+ * from Node, not from a Chromium session: nothing here applies the proxy, so the
+ * doctor is told the direct route the server really uses. Routing every provider
+ * call through a user proxy is a traffic decision, not a side effect of adding
+ * diagnostics, so it stays out of this stub.
+ */
+@Injectable('ProxyService')
+@ServicePhase(Phase.WhenReady)
+export class WebProxyService extends BaseService {
+  get appliedProxyKey(): string | null {
+    return null
+  }
+
+  async getAppliedSnapshot(): Promise<ProxyAppliedSnapshot> {
+    const preferences = application.get('PreferenceService')
+    return {
+      mode: preferences.get('app.proxy.mode'),
+      hasConfiguredUrl: preferences.get('app.proxy.url') !== '',
+      systemProxyReadFailed: false,
+      converged: true
+    }
+  }
+}
+
+/**
+ * Deployments are pulled by the operator; there is no in-app updater. The
+ * doctor's update check understands this answer and reports "unsupported".
+ */
+@Injectable('AppUpdaterService')
+@ServicePhase(Phase.WhenReady)
+export class WebAppUpdaterService extends BaseService {
+  async queryUpdateAvailability(): Promise<{ status: 'unsupported' }> {
+    return { status: 'unsupported' }
   }
 }
 

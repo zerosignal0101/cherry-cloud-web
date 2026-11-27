@@ -68,6 +68,15 @@ export interface CacheServiceLike {
 export interface WebServiceMap {
   DbService: SqliteDatabaseService
   CacheService: CacheServiceLike
+  /**
+   * Never a desktop window manager in the server: upstream services reached through the
+   * doctor and browser checks call `open`/`close`, which the connection bridge that fills this
+   * name does not implement. Typed for those call sites only; `open` keeps its type parameter
+   * because they pass window init data through it.
+   */
+  WindowManager: {
+    open<T = unknown>(type: string, options?: { options?: unknown; initData?: T }): string
+  } & Record<string, any>
   [name: string]: any
 }
 

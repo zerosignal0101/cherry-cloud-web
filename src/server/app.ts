@@ -50,6 +50,7 @@ import { registerCacheRoutes } from './routes/cache'
 import { registerComputerUseRoutes } from './routes/computerUse'
 import { registerCopilotRoutes } from './routes/copilot'
 import { getApiServer, registerDataRoutes } from './routes/data'
+import { registerDiagnosticsRoutes } from './routes/diagnostics'
 import { registerEntityImageRoutes } from './routes/entityImages'
 import { registerHostRoutes } from './routes/host'
 import { registerNotificationRoutes } from './routes/notification'
@@ -144,6 +145,7 @@ export async function buildApp(config: ServerConfig): Promise<FastifyInstance> {
   registerEntityImageRoutes(registry)
   registerPreviewRoutes(registry)
   registerTraceRoutes(registry)
+  registerDiagnosticsRoutes(registry)
   registerWorkspaceRoutes(registry, workspaceService)
 
   const secretStore = new SecretStore(dataPaths.secretStore, new SecretBox(config.appSecret, dataPaths.secrets))
