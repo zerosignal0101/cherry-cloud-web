@@ -1,11 +1,10 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Popover, PopoverContent, PopoverTrigger, PortalContainerProvider, ScrollArea } from '@cherrystudio/ui'
 import { loggerService } from '@logger'
 import SelectionContextMenu from '@renderer/components/SelectionContextMenu'
 import { useCurrentTabId } from '@renderer/hooks/tab'
-import { useTimer } from '@renderer/hooks/useTimer'
 import { scrollIntoView } from '@renderer/utils/dom'
 import { classNames } from '@renderer/utils/style'
 import type { MultiModelMessageStyle } from '@shared/data/preference/preferenceTypes'
@@ -87,7 +86,6 @@ const MessageGroup = ({
   const messageUi = useMessageListUiSelectors()
   const multiModelMessageStyleSetting = renderConfig.multiModelMessageStyle
   const gridPopoverTrigger = renderConfig.multiModelGridPopoverTrigger
-  const { setTimeoutTimer } = useTimer()
   const currentTabId = useCurrentTabId()
   const navigateWithScrollRuntime = useScrollRuntimeNavigation()
   const { getScrollContainer, scrollByWheel } = useScrollRuntimeBoundary()
@@ -147,6 +145,8 @@ const MessageGroup = ({
       messages[0]?.id
     )
   })
+  const selectedMessageIdRef = useRef(selectedMessageId)
+  selectedMessageIdRef.current = selectedMessageId
   const previousActiveBranchMessageIdRef = useRef(activeBranchMessageId)
 
   // Branch navigation overrides browsing; streaming updates preserve it.
@@ -197,26 +197,57 @@ const MessageGroup = ({
     updateMessageUiState
   ])
 
+  const scrollToMessageElement = useCallback(
+    (messageId: string): boolean => {
+      const messageElement = messageElementsRef.current.get(messageId)
+      if (!messageElement) return false
+      if (!navigateWithScrollRuntime(messageElement)) {
+        scrollIntoView(messageElement, { behavior: 'smooth', block: 'start', container: 'nearest' })
+      }
+      return true
+    },
+    [navigateWithScrollRuntime]
+  )
+
+  // Navigate once the swapped reply is laid out, in the same commit as the swap. Deferring it
+  // behind a timer left a window where the frozen-anchor compensation re-asserted the previous
+  // reply's offset (its wrapper is already hidden), so the viewport jumped before the smooth
+  // scroll started — the jitter users saw when switching grouped answers.
+  const pendingScrollMessageIdRef = useRef<string | null>(null)
+
   const setSelectedMessage = useCallback(
     (message: MessageListItem) => {
       // Browsing changes only the visible reply; context changes use onSelectContext.
+      if (message.id === selectedMessageIdRef.current) {
+        scrollToMessageElement(message.id)
+        return
+      }
+      pendingScrollMessageIdRef.current = message.id
       setSelectedMessageIdState(message.id)
-
-      setTimeoutTimer(
-        'setSelectedMessage',
-        () => {
-          const messageElement = messageElementsRef.current.get(message.id)
-          if (messageElement) {
-            if (!navigateWithScrollRuntime(messageElement)) {
-              scrollIntoView(messageElement, { behavior: 'smooth', block: 'start', container: 'nearest' })
-            }
-          }
-        },
-        200
-      )
     },
-    [navigateWithScrollRuntime, setTimeoutTimer]
+    [scrollToMessageElement]
   )
+
+  useLayoutEffect(() => {
+    if (captureMode) {
+      pendingScrollMessageIdRef.current = null
+      return
+    }
+    const messageId = pendingScrollMessageIdRef.current
+    if (!messageId) return
+    if (scrollToMessageElement(messageId)) {
+      pendingScrollMessageIdRef.current = null
+      return
+    }
+    // A just-added reply can commit its wrapper ref a frame later; retry once.
+    const frame = window.requestAnimationFrame(() => {
+      if (pendingScrollMessageIdRef.current !== messageId) return
+      pendingScrollMessageIdRef.current = null
+      scrollToMessageElement(messageId)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [captureMode, multiModelMessageStyle, scrollToMessageElement, selectedMessageId])
+
   useEffect(() => {
     if (captureMode) return
 

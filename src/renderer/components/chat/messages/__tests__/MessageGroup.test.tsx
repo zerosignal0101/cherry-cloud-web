@@ -501,6 +501,35 @@ describe('MessageGroup', () => {
     popoverScrollOwners.forEach((scrollOwner) => expect(scrollOwner).toHaveAttribute('tabindex', '0'))
   })
 
+  it('scrolls to a newly selected reply in the same commit as the swap', () => {
+    mocks.settings.mockReturnValue({
+      multiModelMessageStyle: 'fold',
+      gridColumns: 2,
+      gridPopoverTrigger: 'click',
+      messageFont: 'system',
+      fontSize: 14,
+      messageStyle: 'plain',
+      showMessageOutline: false
+    })
+    const messages = [createMessage('msg-1', 0, 'fold'), createMessage('msg-2', 1, 'fold')]
+
+    render(<MessageGroup messages={messages} />)
+    const [menuProps] = mocks.MessageGroupMenuBar.mock.calls.at(-1) as unknown as [
+      { setSelectedMessage: (message: MessageListItem) => void }
+    ]
+    mocks.scrollIntoView.mockClear()
+
+    act(() => menuProps.setSelectedMessage(messages[1]))
+
+    // No timer to advance: the navigation must land before the browser can paint the
+    // intermediate (frozen-anchor) offset that used to read as a jitter.
+    expect(mocks.scrollIntoView).toHaveBeenCalledWith(document.getElementById('message-msg-2'), {
+      behavior: 'smooth',
+      block: 'start',
+      container: 'nearest'
+    })
+  })
+
   it('keeps ordinary message content out of the keyboard tab order', () => {
     const messages = [createMessage('msg-1', 0, 'vertical')]
 
