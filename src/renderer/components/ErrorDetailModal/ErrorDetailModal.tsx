@@ -40,6 +40,7 @@ import {
 } from '@renderer/types/error'
 import { formatAiSdkError, formatError, safeToString } from '@renderer/utils/error'
 import type { DiagnosisContext } from '@renderer/utils/errorDiagnosis'
+import { isWeb } from '@renderer/utils/platform'
 import type { DoctorNavigateTarget, DoctorSubjectRef } from '@shared/types/doctor'
 import type { DoctorAgentIncident } from '@shared/types/doctorAgent'
 import { parseDataUrl } from '@shared/utils/dataUrl'
@@ -72,6 +73,14 @@ interface ErrorDetailContentInternalProps extends ErrorDetailContentProps {
 }
 
 const ignoreDoctorNavigation = () => undefined
+
+/**
+ * Local adaptation (Web fork): the server registers neither `diagnostics.doctor.*` nor
+ * `diagnostics.bundle.*` (Doctor is deferred, see docs/architecture/feature-migration.md §3.4),
+ * so every doctor request fails with ROUTE_NOT_FOUND. Keep the upstream doctor surface out of
+ * this build instead of auto-running a diagnosis that only toasts "Unable to start system diagnosis".
+ */
+const systemDiagnosticsAvailable = !isWeb
 
 const truncateLargeData = (
   data: string,
@@ -568,18 +577,20 @@ const ErrorDetailContent: React.FC<ErrorDetailContentInternalProps> = ({
       </DialogHeader>
       <ErrorDetailContainer>
         <div className="space-y-4">
-          {subject ? (
-            <ErrorDoctorDiagnostics
-              key={doctorScopeKey(subject)}
-              subject={subject}
-              incident={incident}
-              onNavigate={onDoctorNavigate ?? ignoreDoctorNavigation}
-              onReportProblem={onOpenDiagnosticReport}
-              onCloseBlockedChange={onDoctorCloseBlockedChange}
-            />
-          ) : (
-            <p className="text-muted-foreground text-sm">{t('error.diagnostics.context_unavailable')}</p>
-          )}
+          {systemDiagnosticsAvailable ? (
+            subject ? (
+              <ErrorDoctorDiagnostics
+                key={doctorScopeKey(subject)}
+                subject={subject}
+                incident={incident}
+                onNavigate={onDoctorNavigate ?? ignoreDoctorNavigation}
+                onReportProblem={onOpenDiagnosticReport}
+                onCloseBlockedChange={onDoctorCloseBlockedChange}
+              />
+            ) : (
+              <p className="text-muted-foreground text-sm">{t('error.diagnostics.context_unavailable')}</p>
+            )
+          ) : null}
           <ErrorBasicInformation
             viewDetailsButtonRef={viewDetailsButtonRef}
             error={error}
@@ -592,7 +603,7 @@ const ErrorDetailContent: React.FC<ErrorDetailContentInternalProps> = ({
         </div>
       </ErrorDetailContainer>
 
-      {subject || showDiagnosticReportAction ? (
+      {systemDiagnosticsAvailable && (subject || showDiagnosticReportAction) ? (
         <div className="flex justify-end gap-2">
           {showDiagnosticReportAction ? (
             <Button variant="outline" disabled={doctorCloseBlocked} onClick={openDiagnosticReport}>
@@ -608,7 +619,7 @@ const ErrorDetailContent: React.FC<ErrorDetailContentInternalProps> = ({
           ) : null}
         </div>
       ) : null}
-      {subject && agentPresent ? (
+      {systemDiagnosticsAvailable && subject && agentPresent ? (
         <DoctorAgentDialog
           subject={subject}
           incident={incident}
