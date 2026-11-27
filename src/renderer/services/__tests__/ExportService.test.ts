@@ -1742,3 +1742,44 @@ describe('Obsidian-only model attribution', () => {
     expect(topic).toContain('Frozen reasoning')
   })
 })
+
+describe('grouped reply model attribution', () => {
+  // The assistant that hosts a multi-model turn is the same for every answer, so the author label
+  // alone makes a grouped reply look like it came from the conversation's model. A reply that has
+  // siblings must name the model that actually produced it, regardless of export preferences.
+  beforeEach(async () => {
+    await preferenceService.set('data.export.markdown.show_model_name', false)
+    await preferenceService.set('data.export.markdown.show_model_provider', false)
+  })
+
+  const groupedReply = () => {
+    const reply = createExportView([{ type: 'text', text: 'Grouped reply text' }])
+    reply.siblingsGroupId = 42
+    reply.messageSnapshot = {
+      id: 'shared-author',
+      name: 'Deepseek',
+      emoji: '🐋',
+      model: { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', provider: 'acme' }
+    }
+    return reply
+  }
+
+  it('names the producing model of a branched reply without export preferences', async () => {
+    expect(await messageToMarkdown(groupedReply())).toContain('## 🐋 Deepseek\n\n**Gemini 4 Hydrogen**')
+  })
+
+  it('does not repeat the model when the export preference already prints it', async () => {
+    await preferenceService.set('data.export.markdown.show_model_name', true)
+    const markdown = await messageToMarkdown(groupedReply())
+    expect(markdown).toContain('## 🐋 Deepseek | Gemini 4 Hydrogen')
+    expect(markdown.match(/Gemini 4 Hydrogen/g)).toHaveLength(1)
+  })
+
+  it('leaves a reply without siblings on the author label', async () => {
+    const reply = groupedReply()
+    delete reply.siblingsGroupId
+    const markdown = await messageToMarkdown(reply)
+    expect(markdown).toContain('## 🐋 Deepseek')
+    expect(markdown).not.toContain('**Gemini 4 Hydrogen**')
+  })
+})

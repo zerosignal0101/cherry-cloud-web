@@ -298,7 +298,14 @@ const createBaseMarkdown = async (
   // (e.g. topic exports), so the model/provider still render when those export prefs are on.
   const model = message.model ?? author?.model
   const roleText = await getRoleText(message.role, model?.name, model?.provider, author)
-  const modelLabel = attributeModel && message.role === 'assistant' ? model?.name : undefined
+  // A reply that has siblings (a regenerate branch, or another model's answer in a grouped turn)
+  // must name the model that produced it: the author label only identifies the assistant, so
+  // without this every answer in a multi-model group would look like the conversation's model.
+  const siblingsGroupId = 'siblingsGroupId' in message ? message.siblingsGroupId : undefined
+  const shouldAttributeModel =
+    message.role === 'assistant' && (attributeModel || (siblingsGroupId !== undefined && siblingsGroupId !== 0))
+  // Skip the extra line when the role line already carries the model name (export prefs on).
+  const modelLabel = shouldAttributeModel && model?.name && !roleText.includes(model.name) ? model.name : undefined
   const titleSection = modelLabel ? `## ${roleText}\n\n**${modelLabel}**` : `## ${roleText}`
   let reasoningSection = ''
 
