@@ -80,6 +80,10 @@ function DeferredComposerSurface(props: ComposerSurfaceProps) {
   const [Runtime, setRuntime] = useState<ComponentType<ComposerSurfaceProps>>()
   const [runtimeReady, setRuntimeReady] = useState(false)
   const [isComposing, setIsComposing] = useState(false)
+  // The textarea's caret is only a hand-off for the *first* runtime mount. Reusing it on a later
+  // remount (e.g. a live-preview toggle) teleported the caret back to the offset the fallback was
+  // left at — a couple of characters into the text — which broke IME input in progress.
+  const [handedOffFallbackSelection, setHandedOffFallbackSelection] = useState(false)
   const sendBlockedReasonRef = useRef(props.sendBlockedReason)
   const editableRef = useRef(props.editable)
   editableRef.current = props.editable
@@ -248,6 +252,12 @@ function DeferredComposerSurface(props: ComposerSurfaceProps) {
     props.onActionsChange(actions)
   }, [Runtime, getFallbackDraft, props, requestRuntime])
 
+  useEffect(() => {
+    if (!Runtime || !runtimeReady || handedOffFallbackSelection) return
+    // Child layout effects run first, so the mount that consumes the hand-off has already read it.
+    setHandedOffFallbackSelection(true)
+  }, [Runtime, handedOffFallbackSelection, runtimeReady])
+
   if (Runtime && runtimeReady && !isComposing) {
     return (
       // Tiptap fixes extensions when the editor is created, so a preview toggle needs a new editor.
@@ -255,7 +265,7 @@ function DeferredComposerSurface(props: ComposerSurfaceProps) {
         key={props.markdownLivePreview ? 'markdown' : 'plain'}
         {...props}
         showAiDisclaimer={showAiDisclaimer}
-        initialTextSelection={selectionRef.current}
+        initialTextSelection={handedOffFallbackSelection ? undefined : selectionRef.current}
         deferredIntent={intentRef.current}
         onInputAdapterChange={handleInputAdapterChange}
         onVoiceTargetInteraction={markVoiceTargetCurrent}

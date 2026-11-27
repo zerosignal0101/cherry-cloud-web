@@ -95,6 +95,7 @@ import {
   type ComposerUnifiedPanelSelectHandler,
   createComposerSuggestionQuickPanelItem,
   createUnifiedQuickPanelOpenOptions,
+  getComposerCursorTextOffset,
   getComposerPositionAtTextOffset,
   getComposerSuggestionTriggerContext,
   hasComposerQuickPanelTriggerBoundary,
@@ -660,6 +661,10 @@ export default function ComposerSurfaceRuntime({
   const editorRef = useRef<Editor | null>(null)
   const textRef = useRef(text)
   const pendingLocalTextEchoRef = useRef<string | null>(null)
+  // Last text the editor itself emitted. Kept (unlike the one-shot echo above) so a `text` prop
+  // that trails the document by a render — the normal case during IME composition — is recognized
+  // as stale instead of being written back over the newer document.
+  const lastEmittedTextRef = useRef<string | null>(null)
   // The most recent full document serialization; served by getDraft() once the editor is gone.
   const lastSerializedDraftRef = useRef<ComposerSerializedDraft | null>(null)
   const inputListenersRef = useRef(new Set<(event?: QuickPanelInputEvent) => void>())
@@ -1971,6 +1976,7 @@ export default function ComposerSurfaceRuntime({
       const nextText = draft.text
       textRef.current = nextText
       pendingLocalTextEchoRef.current = nextText
+      lastEmittedTextRef.current = nextText
       onTextChange(nextText)
       const inputEventCause = isSyncingTokensRef.current ? 'state-sync' : 'user-input'
       if (!updatedEditor.view.composing && inputEventCause === 'user-input') {
@@ -2029,16 +2035,24 @@ export default function ComposerSurfaceRuntime({
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
+    // A composition owns the document until it settles: `text` can trail the composed string by a
+    // render, and rebuilding the document mid-composition drops the caret back into stale text —
+    // which aborts the pinyin session the user is in the middle of.
+    if (editor.view.composing) return
     const currentText = serializeComposerDocument(editor).text
     if (currentText === text) {
       pendingLocalTextEchoRef.current = null
       return
     }
-    if (pendingLocalTextEchoRef.current === text) {
+    if (pendingLocalTextEchoRef.current === text || lastEmittedTextRef.current === text) {
+      // Echo of an earlier local edit; the document is already ahead of this prop.
       pendingLocalTextEchoRef.current = null
       return
     }
     pendingLocalTextEchoRef.current = null
+    // A real external replacement. Rebuilding the document resets ProseMirror's selection, so
+    // carry the caret offset over instead of letting it snap to the start.
+    const caretOffset = editor.isFocused ? getComposerCursorTextOffset(editor) : null
     setComposerEditorContent(
       editor,
       lastSerializedDraftRef,
@@ -2047,6 +2061,12 @@ export default function ComposerSurfaceRuntime({
         { literalFencedCode: markdownLivePreview }
       )
     )
+    if (caretOffset !== null) {
+      editor
+        .chain()
+        .setTextSelection(getComposerPositionAtTextOffset(editor, Math.min(caretOffset, text.length)))
+        .run()
+    }
   }, [draftTokens, editor, markdownLivePreview, text, tokens])
 
   useEffect(() => {
