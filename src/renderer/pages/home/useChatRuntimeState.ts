@@ -35,7 +35,7 @@ import type { Topic } from '@renderer/types/topic'
 import { mergeMessagesById } from '@renderer/utils/message/mergeMessagesById'
 import { isRenderableConversationMessage } from '@renderer/utils/message/messageProjection'
 import type { ActiveExecution, ComposerChatTarget } from '@shared/ai/transport'
-import type { CherryMessagePart, CherryUIMessage } from '@shared/data/types/message'
+import type { CherryMessagePart, CherryUIMessage, Message } from '@shared/data/types/message'
 import type { ServiceTierSelection, UniqueModelId } from '@shared/data/types/model'
 import { hasClearContextPart, isBlankUserTurn } from '@shared/data/types/uiParts'
 import type { ReasoningEffortOption } from '@shared/types/aiSdk'
@@ -63,6 +63,7 @@ interface UseChatRuntimeStateParams {
   isHistoryLoading: boolean
   initialMessages: CherryUIMessage[]
   uiMessages: CherryUIMessage[]
+  siblingsMap: Record<string, Message[]>
   refresh: () => Promise<CherryUIMessage[]>
   activeNodeId: string | null
   messagesCacheMutate: UseTopicMessagesCacheParams['mutate']
@@ -112,6 +113,7 @@ export function useChatRuntimeState({
   isHistoryLoading,
   initialMessages,
   uiMessages,
+  siblingsMap,
   refresh,
   activeNodeId,
   messagesCacheMutate,
@@ -483,6 +485,7 @@ export function useChatRuntimeState({
   const { actions: chatWriteActions, retryFailedMessage } = useChatWriteActions({
     topic,
     uiMessages: messages,
+    siblingsMap,
     activeNodeId,
     regenerate,
     setMessages,

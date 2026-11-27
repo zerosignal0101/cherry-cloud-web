@@ -193,6 +193,7 @@ function RuntimeHost({
     isHistoryLoading: false,
     initialMessages: messages,
     uiMessages: messages,
+    siblingsMap: {},
     refresh: mocks.refresh,
     activeNodeId,
     messagesCacheMutate: vi.fn(),
