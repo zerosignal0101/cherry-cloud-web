@@ -79,6 +79,7 @@ function isPublicPath(rawUrl: string): boolean {
     path === '/login' ||
     path.startsWith('/assets/') ||
     path === '/favicon.ico' ||
+    path === '/apple-touch-icon.png' ||
     path.startsWith('/api/') ||
     path.startsWith('/media/')
   )
