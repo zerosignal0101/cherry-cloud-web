@@ -27,14 +27,21 @@ import type { AppProviderSettingsMap } from '../../../../types'
 import type { CallOverrides } from '../../../../types/requests'
 import type { AgentOptions } from '../../loop/types'
 
-const { preferenceGetMock, resolveProviderAiSdkConfigMock, listMcpServers, listMcpTools, getMcpInstructions } =
-  vi.hoisted(() => ({
-    preferenceGetMock: vi.fn(),
-    resolveProviderAiSdkConfigMock: vi.fn(),
-    listMcpServers: vi.fn(),
-    listMcpTools: vi.fn(),
-    getMcpInstructions: vi.fn()
-  }))
+const {
+  preferenceGetMock,
+  resolveProviderAiSdkConfigMock,
+  listMcpServers,
+  listMcpTools,
+  getMcpInstructions,
+  automationReplState
+} = vi.hoisted(() => ({
+  preferenceGetMock: vi.fn(),
+  resolveProviderAiSdkConfigMock: vi.fn(),
+  listMcpServers: vi.fn(),
+  listMcpTools: vi.fn(),
+  getMcpInstructions: vi.fn(),
+  automationReplState: { available: true }
+}))
 
 vi.mock('../../../../provider/config', () => ({
   resolveProviderAiSdkConfig: resolveProviderAiSdkConfigMock
@@ -51,6 +58,7 @@ vi.mock('@application', () => ({
       if (name === 'McpRuntimeService')
         return { getConnectedServerCapabilities: () => undefined, getConnectedServerInstructions: getMcpInstructions }
       if (name === 'McpCatalogService') return { listTools: listMcpTools }
+      if (name === 'AutomationReplService') return automationReplState
       throw new Error(`unexpected service: ${name}`)
     }
   }
@@ -2519,6 +2527,24 @@ describe('assistant automation tool selection', () => {
       ...Object.keys(temporary.tools ?? {}),
       ...temporary.deferredEntries.map((entry) => entry.name)
     ]).not.toContain('automation_repl')
+  })
+
+  it('omits automation tools when the build ships no REPL runtime', async () => {
+    automationReplState.available = false
+    try {
+      const { tools, deferredEntries } = await resolveTools(
+        { conversation: CONVERSATION },
+        makeAssistant(),
+        makeModel(),
+        false,
+        []
+      )
+      expect([...Object.keys(tools ?? {}), ...deferredEntries.map((entry) => entry.name)]).not.toContain(
+        'automation_repl'
+      )
+    } finally {
+      automationReplState.available = true
+    }
   })
 
   const setAccess = (browser: boolean, computer: boolean) => {

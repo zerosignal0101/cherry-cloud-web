@@ -12,6 +12,7 @@ import { buildMcpInstructionsContext } from '@main/ai/mcp/serverInstructions'
 import { collectMcpToolResources } from '@main/ai/messages/mcpToolResources'
 import { resolveKnowledgeBaseScope } from '@main/ai/utils/knowledgeScope'
 import type { AutomationRun } from '@main/services/automation'
+import { automationReplAvailable } from '@main/services/automation/capability'
 import { getProviderById, getProviderForCapability, isPermanentWebSearchConfigError } from '@main/services/webSearch'
 import { mergeHeaders } from '@main/utils/http'
 import {
@@ -465,16 +466,22 @@ async function resolveRequestToolSignals(
   if (!mcpIdList && request.assistantId) {
     mcpIdList = await resolveAssistantMcpToolIds(request.assistantId)
   }
+  // Assistant chats reach the browser and computer only through the automation
+  // REPL. A build without it (the web server) must keep both signals false,
+  // otherwise the request loads tools whose first call throws.
+  const automation = automationReplAvailable()
   return {
     mcpToolIds: new Set(mcpIdList ?? []),
     mcpResourceServerIds: new Set(resolveMcpResourceServers(assistant).map((server) => server.id)),
     browserEnabled: Boolean(
+      automation &&
       request.conversation.topicId &&
       assistant &&
       assistant.settings.enableBrowser !== false &&
       application.get('PreferenceService').get('app.browser.agent_control.enabled')
     ),
     computerUseEnabled: Boolean(
+      automation &&
       request.conversation.topicId &&
       assistant &&
       request.contextOwner !== 'caller' &&

@@ -116,6 +116,9 @@ function clearedContext(cell: string, hostCallsStarted = 0): AutomationContext {
 @ServicePhase(Phase.WhenReady)
 @DependsOn(['UtilityProcessManager', 'BrowserSessionService', 'ComputerUseService'])
 export class AutomationReplService extends BaseService {
+  /** Build capability read by `automationReplAvailable`; the web stub reports false. */
+  readonly available = true
+
   private readonly sessions = new Map<string, ReplSession>()
   private accepting = false
   private readonly callApps = new LRUCache<string, ComputerUseApp[]>({ max: 256 })

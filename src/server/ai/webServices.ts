@@ -28,6 +28,8 @@ import type { WindowManagerBridge } from '../data/windowManager'
 
 let bridge: WindowManagerBridge | undefined
 
+const AUTOMATION_UNAVAILABLE = 'Automation is not available in the web build'
+
 export function configureWindowManager(instance: WindowManagerBridge): void {
   bridge = instance
 }
@@ -211,12 +213,31 @@ export class WebAnalyticsService extends BaseService {
 @Injectable('AutomationReplService')
 @ServicePhase(Phase.WhenReady)
 export class WebAutomationReplService extends BaseService {
+  /** Read by shared call sites before they advertise the automation tools. */
+  readonly available = false
+
   isAccepting(): boolean {
     return false
   }
 
+  /** `computer_use.get_call_apps` reads this even when no run exists. */
+  getCallApps(_cell: string): [] {
+    return []
+  }
+
+  acquireRun(): Promise<never> {
+    return Promise.reject(new Error(AUTOMATION_UNAVAILABLE))
+  }
+
+  beginRun(): never {
+    throw new Error(AUTOMATION_UNAVAILABLE)
+  }
+
+  /** Teardown stays a no-op so a stale owner never blocks shutdown. */
+  async close(_owner?: unknown): Promise<void> {}
+
   async execute(): Promise<never> {
-    throw new Error('Automation is not available in the web build')
+    throw new Error(AUTOMATION_UNAVAILABLE)
   }
 }
 

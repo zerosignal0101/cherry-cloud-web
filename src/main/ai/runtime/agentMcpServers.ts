@@ -20,6 +20,7 @@ import { createMcpManagerServer } from '@main/ai/mcp/servers/mcpManager'
 import { createSkillsServer } from '@main/ai/mcp/servers/skills'
 import { CHERRY_MCP_SERVER } from '@main/ai/toolApproval/builtinToolPolicy'
 import { resolveKnowledgeBaseScope } from '@main/ai/utils/knowledgeScope'
+import { automationReplAvailable } from '@main/services/automation/capability'
 import type { AgentChannelEntity } from '@shared/data/api/schemas/agentChannels'
 import type { AgentEntity } from '@shared/data/api/schemas/agents'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
@@ -114,7 +115,7 @@ export function buildAgentMcpServers(
     }
   }
 
-  if (mountedServers.has(CHERRY_MCP_SERVER.AUTOMATION)) {
+  if (mountedServers.has(CHERRY_MCP_SERVER.AUTOMATION) && automationReplAvailable()) {
     servers.automation = {
       name: CHERRY_MCP_SERVER.AUTOMATION,
       connect: serveAgentMcpServer(() => createAutomationReplServer(session.id, agent.id))
