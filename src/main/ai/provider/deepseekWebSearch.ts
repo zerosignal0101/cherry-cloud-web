@@ -8,7 +8,13 @@
  * `@ai-sdk/openai` drops tool ids outside its allowlist, so the swap has to happen on the
  * serialized body rather than through a provider-tool factory. `web_search` and
  * `deepseek_web_search` cannot be declared together (400), so this replaces, never appends.
+ *
+ * The client `web_fetch` function has no counterpart on this path: DeepSeek's own
+ * `deepseek_read_url` covers the same ground server-side, and the official chat demo pairs it
+ * with `deepseek_web_search` instead of shipping a fetch function next to the server tools.
  */
+
+import { WEB_FETCH_TOOL_NAME } from '@shared/ai/builtinTools'
 
 /** Models documented to run the plain Responses `web_search` tool. */
 const NATIVE_WEB_SEARCH_MODEL = /^deepseek-v4-pro(?:[-.]|$)/
@@ -27,11 +33,26 @@ export function rewriteDeepSeekWebSearchBody(body: BodyInit | null | undefined):
   // deepseek-v4-pro runs the plain web_search tool; leave it untouched.
   if (typeof json.model === 'string' && NATIVE_WEB_SEARCH_MODEL.test(json.model)) return body
 
-  const tools = json.tools as Array<{ type?: string }>
+  const tools = json.tools as Array<{ type?: string; name?: string }>
   if (!tools.some((tool) => tool?.type === 'web_search')) return body
 
-  return JSON.stringify({
-    ...json,
-    tools: tools.map((tool) => (tool?.type === 'web_search' ? { type: 'deepseek_web_search' } : tool))
-  })
+  const rewritten: Array<{ type?: string; name?: string }> = []
+  let readerDeclared = tools.some((tool) => tool?.type === 'deepseek_read_url')
+  for (const tool of tools) {
+    if (tool?.type === 'web_search') {
+      rewritten.push({ type: 'deepseek_web_search' })
+      continue
+    }
+    if (tool?.type === 'function' && tool?.name === WEB_FETCH_TOOL_NAME) {
+      // First client fetch becomes the server reader; duplicates are dropped.
+      if (!readerDeclared) {
+        rewritten.push({ type: 'deepseek_read_url' })
+        readerDeclared = true
+      }
+      continue
+    }
+    rewritten.push(tool)
+  }
+
+  return JSON.stringify({ ...json, tools: rewritten })
 }
