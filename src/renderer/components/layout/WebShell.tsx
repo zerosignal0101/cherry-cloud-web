@@ -1,10 +1,14 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { CalendarClock, FolderOpen, Languages, MessageSquare, Settings } from 'lucide-react'
+import { CalendarClock, FolderOpen, Languages, MessageSquare, Search, Settings } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { Tooltip } from '@cherrystudio/ui'
 import AppLogo from '@renderer/assets/images/logo.png'
+import { CommandTooltip } from '@renderer/components/command'
+import GlobalSearchPopup from '@renderer/components/GlobalSearch/GlobalSearchPopup'
 import { ResourceViewSourceProvider } from '@renderer/components/ResourceViewSourceProvider'
+import { useCommandHandler } from '@renderer/hooks/command'
 import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
 import { cn } from '@renderer/utils/style'
 
@@ -84,10 +88,15 @@ function useLabels(): Array<NavItem & { title: string }> {
  */
 export function WebShell({ children }: { children: React.ReactNode }) {
   const pathname = useActivePath()
+  const openGlobalSearch = useCallback(() => {
+    void GlobalSearchPopup.show()
+  }, [])
+
+  useCommandHandler('app.search', openGlobalSearch, { allowInKeyboardLayer: true })
 
   return (
     <div data-ui="app.shell" className="flex h-dvh w-full flex-row overflow-hidden bg-sidebar text-foreground">
-      <DesktopRail pathname={pathname} />
+      <DesktopRail pathname={pathname} onOpenSearch={openGlobalSearch} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <main
           data-ui="app.content"
@@ -97,20 +106,31 @@ export function WebShell({ children }: { children: React.ReactNode }) {
               one provider above the pages keeps a single source per window. */}
           <ResourceViewSourceProvider>{children}</ResourceViewSourceProvider>
         </main>
-        <MobileBar pathname={pathname} />
+        <MobileBar pathname={pathname} onOpenSearch={openGlobalSearch} />
       </div>
     </div>
   )
 }
 
-function DesktopRail({ pathname }: { pathname: string }) {
+function DesktopRail({ pathname, onOpenSearch }: { pathname: string; onOpenSearch: () => void }) {
   const items = useLabels()
+  const { t } = useTranslation()
   return (
     <nav
       data-ui="app.desktop-nav"
       aria-label="主导航"
       className="hidden w-14 shrink-0 flex-col items-center gap-1 py-3 md:flex">
       <img src={AppLogo} alt="" aria-hidden="true" className="mb-3 size-8 rounded-xl" />
+      <CommandTooltip command="app.search" label={t('globalSearch.open')} placement="right" delay={500}>
+        <button
+          type="button"
+          aria-label={t('globalSearch.open')}
+          onClick={onOpenSearch}
+          className="flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground">
+          <Search className="size-5" />
+        </button>
+      </CommandTooltip>
+      <div aria-hidden="true" className="my-1 h-px w-8 bg-border" />
       {items.map(({ href, icon: Icon, title }) => {
         const active = isActive(pathname, href)
         return (
@@ -133,13 +153,22 @@ function DesktopRail({ pathname }: { pathname: string }) {
   )
 }
 
-function MobileBar({ pathname }: { pathname: string }) {
+function MobileBar({ pathname, onOpenSearch }: { pathname: string; onOpenSearch: () => void }) {
   const items = useLabels()
+  const { t } = useTranslation()
   return (
     <nav
       data-ui="app.mobile-nav"
       aria-label="主导航"
       className="flex shrink-0 items-stretch justify-around border-t-[0.5px] border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+      <button
+        type="button"
+        aria-label={t('globalSearch.open')}
+        onClick={onOpenSearch}
+        className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] text-muted-foreground">
+        <Search className="size-5" />
+        <span>{t('common.search')}</span>
+      </button>
       {items.map(({ href, icon: Icon, title }) => {
         const active = isActive(pathname, href)
         return (
