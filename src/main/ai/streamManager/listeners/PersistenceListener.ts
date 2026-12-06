@@ -9,6 +9,7 @@ import { loggerService } from '@logger'
 import { serializeError } from '@main/ai/utils/serializeError'
 import { logFailure } from '@main/core/logger/logFailure'
 import { toExecutionFailure } from '@shared/ai/executionFailure'
+import { applyProviderCitationMarkers } from '@shared/ai/providerCitationMarkers'
 import type {
   CherryMessagePart,
   CherryUIMessage,
@@ -114,12 +115,18 @@ export class PersistenceListener implements StreamListener {
       return
     }
 
-    const finalMessageForPersistence = finalMessage
+    const preparedMessage = finalMessage
       ? (this.opts.prepareMessage?.(finalMessage, status) ?? {
           ...finalMessage,
           parts: finalizeInterruptedParts(dropEmptyContentParts(stripTransientStatusParts(finalMessage.parts)), status)
         })
       : finalMessage
+    // Provider-native search reports its citations as `url_citation` annotations. Turn them into
+    // inline `[N]` marks before the message is stored so every reader (renderer, export, clipboard)
+    // resolves the same numbering against the `source-url` parts.
+    const finalMessageForPersistence = preparedMessage?.parts
+      ? { ...preparedMessage, parts: applyProviderCitationMarkers(preparedMessage.parts) }
+      : preparedMessage
     const contextTokens = finalMessageForPersistence?.metadata?.stats?.contextTokens
     result.finalMessage = finalMessageForPersistence
     const runtimeStats: MessageRuntimeStatsInput = {

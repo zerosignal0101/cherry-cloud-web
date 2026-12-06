@@ -48,6 +48,7 @@ import {
   webSearchOutputSchema
 } from '@shared/ai/builtinTools'
 import { PI_TOOL_CALL_TOOL_NAME } from '@shared/ai/piBuiltinTools'
+import { normalizeProviderCitationMarks } from '@shared/ai/providerCitationMarkers'
 import { parseFunctionCallToolName } from '@shared/ai/tools/mcpToolName'
 import { isDeferredToolOutput, isPersistedToolOutput } from '@shared/ai/transport'
 import type { CherryMessagePart } from '@shared/data/types/message'
@@ -471,7 +472,7 @@ function createCitationLookup(citations: MessageCitations): {
  * time: every id-shaped token in it is an id, and a bracket holding none is left alone.
  */
 function canonicalizeMarkers(content: string): string {
-  return mapMarkdownOutsideCode(content, (text) =>
+  return mapMarkdownOutsideCode(normalizeProviderCitationMarks(content), (text) =>
     text.replace(/\[cite:[^\]\n]*\]/g, (marker) => {
       const ids = marker
         .slice('[cite:'.length, -1)

@@ -15,6 +15,7 @@ import type { GroundingSupport } from '@google/genai'
 import type { Citation } from '@renderer/types/message'
 import { WEB_SEARCH_SOURCE, type WebSearchSource } from '@renderer/types/webSearchProvider'
 import { cleanMarkdownContent } from '@renderer/utils/formats'
+import { normalizeProviderCitationMarks } from '@shared/ai/providerCitationMarkers'
 
 const MARKDOWN_CODE_PATTERN = /```[\s\S]*?```|`[^`\n]*`/gm
 
@@ -65,7 +66,7 @@ export function withCitationTags(content: string, citations: Citation[], sourceT
   if (!content || citations.length === 0) return content
   const cleaned = citations.map(toTooltipCitation)
   const citationMap = new Map(cleaned.map((c) => [c.number, c]))
-  const normalizedContent = normalizeCitationMarks(content, citationMap, sourceType)
+  const normalizedContent = normalizeCitationMarks(normalizeProviderCitationMarks(content), citationMap, sourceType)
   return mapCitationMarksToTags(normalizedContent, new Map(cleaned.map((c) => [String(c.number), c])))
 }
 
