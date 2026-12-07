@@ -1,5 +1,6 @@
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { extractDocumentText } from '@main/ai/messages/attachmentTextExtraction'
 import { logFailure } from '@main/core/logger/logFailure'
 import {
   assertOutsideManagedStorageMutation,
@@ -76,6 +77,7 @@ const handlers: IpcHandlersFor<typeof fileRequestSchemas> = {
         })
     )
   },
+  'file.extract_text': async ({ id }) => ({ text: await extractDocumentText(id) }),
   'file.write_if_unchanged': async ({ handle, data, expectedVersion, expectedContentHash }) => {
     try {
       const fileManager = application.get('FileManager')

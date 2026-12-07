@@ -28,7 +28,7 @@ const fileMock = vi.hoisted(() => ({
   readExternal: vi.fn(),
   startTask: vi.fn(),
   getTask: vi.fn(),
-  getFileExtension: vi.fn(() => 'txt'),
+  getFileExtension: vi.fn(() => '.txt'),
   isTextFile: vi.fn(),
   getPathForFile: vi.fn(),
   createTempFile: vi.fn(),
@@ -59,6 +59,8 @@ const dropMock = vi.hoisted(() => ({
   getFilesFromDropEvent: vi.fn(),
   getTextFromDropEvent: vi.fn()
 }))
+
+const uploadBrowserFileMock = vi.hoisted(() => vi.fn())
 
 const translateCoreMock = vi.hoisted(() => ({
   addHistory: vi.fn(),
@@ -219,6 +221,10 @@ vi.mock('@renderer/ipc', () => ({
   useIpcOn: (event: string, handler: (payload: unknown) => void) => {
     ipcEventHandlers.set(event, handler)
   }
+}))
+
+vi.mock('@renderer/ipc/webFile', () => ({
+  uploadBrowserFile: uploadBrowserFileMock
 }))
 
 vi.mock('@logger', () => ({
@@ -529,7 +535,7 @@ describe('TranslatePage', () => {
     fileMock.startTask.mockReset()
     fileMock.getTask.mockReset()
     fileMock.getFileExtension.mockReset()
-    fileMock.getFileExtension.mockReturnValue('txt')
+    fileMock.getFileExtension.mockReturnValue('.txt')
     fileMock.isTextFile.mockResolvedValue(true)
     fileMock.getPathForFile.mockReset()
     fileMock.createTempFile.mockReset()
@@ -560,6 +566,7 @@ describe('TranslatePage', () => {
     dropMock.getFilesFromDropEvent.mockResolvedValue(null)
     dropMock.getTextFromDropEvent.mockReset()
     dropMock.getTextFromDropEvent.mockResolvedValue(null)
+    uploadBrowserFileMock.mockReset()
     translateCoreMock.addHistory.mockReset()
     translateCoreMock.addHistory.mockResolvedValue(undefined)
     translateCoreMock.detectLanguage.mockReset()
@@ -649,7 +656,7 @@ describe('TranslatePage', () => {
 
   it('appends selected file text to the latest input after async read completes', async () => {
     let resolveRead: (value: string) => void = () => {}
-    fileMock.onSelectFile.mockResolvedValue([{ path: '/tmp/input.txt', size: 10 }])
+    fileMock.onSelectFile.mockResolvedValue([{ path: '/tmp/input.txt', size: 10, type: 'text' }])
     fileMock.readText.mockReturnValue(
       new Promise<string>((resolve) => {
         resolveRead = resolve
@@ -1197,10 +1204,19 @@ describe('TranslatePage', () => {
     )
   })
 
-  it('starts an image_to_text task for a pasted image without a file path', async () => {
+  it('uploads a pasted image without a file path before starting OCR', async () => {
     fileMock.getPathForFile.mockReturnValue('')
-    fileMock.createTempFile.mockResolvedValue('/tmp/pasted.png')
-    fileMock.get.mockResolvedValue({ path: '/tmp/pasted.png', size: 10, type: 'image' })
+    uploadBrowserFileMock.mockResolvedValue({
+      id: 'entry-pasted',
+      name: 'pasted',
+      origin_name: 'pasted.png',
+      path: '/media/entry-pasted',
+      size: 10,
+      ext: '.png',
+      type: 'image',
+      created_at: '2026-01-01T00:00:00.000Z',
+      count: 1
+    })
 
     render(<TranslatePage />)
 
@@ -1219,12 +1235,13 @@ describe('TranslatePage', () => {
     await waitFor(() =>
       expect(fileMock.startTask).toHaveBeenCalledWith({
         feature: 'image_to_text',
-        file: { kind: 'path', path: '/tmp/pasted.png' }
+        file: { kind: 'entry', entryId: 'entry-pasted' }
       })
     )
-    // Pasted images have no path → temp-file fallback (createTempFile + write) runs before the task starts.
-    expect(fileMock.createTempFile).toHaveBeenCalledWith('pasted.png')
-    expect(fileMock.write).toHaveBeenCalled()
+    // A browser clipboard carries bytes only, so the image is uploaded instead
+    // of being written to a temp file the web build does not have.
+    expect(uploadBrowserFileMock).toHaveBeenCalledWith(pastedImage)
+    expect(fileMock.createTempFile).not.toHaveBeenCalled()
   })
 
   it('ignores empty text data when handling drops', async () => {

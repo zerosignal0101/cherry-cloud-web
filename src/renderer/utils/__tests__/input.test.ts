@@ -24,10 +24,16 @@ vi.mock('@renderer/utils/platform', () => ({
 // Mock window.api
 const mockGetPathForFile = vi.fn()
 const mockFileGet = vi.fn()
+const uploadBrowserFileMock = vi.hoisted(() => vi.fn())
+
+vi.mock('@renderer/ipc/webFile', () => ({
+  uploadBrowserFile: uploadBrowserFileMock
+}))
 
 describe('input', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    uploadBrowserFileMock.mockReset()
     // 设置 window.api mock
     global.window = {
       api: {
@@ -74,6 +80,26 @@ describe('input', () => {
       expect(result).toEqual([mockMetadata1, mockMetadata2])
       expect(mockGetPathForFile).toHaveBeenCalledTimes(2)
       expect(mockFileGet).toHaveBeenCalledTimes(2)
+    })
+
+    // 浏览器没有文件路径：上传后返回 /media/:id 形式的条目
+    it('uploads a dropped file when the browser exposes no path', async () => {
+      const dropped = new File(['content'], 'note.txt', { type: 'text/plain' })
+      const uploaded = { id: 'entry-1', name: 'note', path: '/media/entry-1' }
+      mockGetPathForFile.mockReturnValue('')
+      uploadBrowserFileMock.mockResolvedValue(uploaded)
+
+      const event = {
+        dataTransfer: {
+          files: [dropped],
+          items: []
+        }
+      } as any
+
+      const result = await getFilesFromDropEvent(event)
+      expect(result).toEqual([uploaded])
+      expect(uploadBrowserFileMock).toHaveBeenCalledWith(dropped)
+      expect(mockFileGet).not.toHaveBeenCalled()
     })
 
     // 处理 codefiles 格式

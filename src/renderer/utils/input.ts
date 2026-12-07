@@ -1,4 +1,5 @@
 import { loggerService } from '@logger'
+import { uploadBrowserFile } from '@renderer/ipc/webFile'
 import type { FileMetadata } from '@renderer/types/file'
 import { isMac, isWin } from '@renderer/utils/platform'
 import type { ComposerShortcut } from '@shared/data/preference/preferenceTypes'
@@ -18,15 +19,16 @@ export const getTextFromDropEvent = async (e: React.DragEvent<HTMLDivElement>): 
 
 export const getFilesFromDropEvent = async (e: React.DragEvent<HTMLDivElement>): Promise<FileMetadata[]> => {
   if (e.dataTransfer.files.length > 0) {
-    // 使用新的API获取文件路径
     const filePromises = [...e.dataTransfer.files].map(async (file) => {
       try {
-        // 使用新的webUtils.getPathForFile API获取文件路径
+        // The desktop preload resolved a real path with webUtils.getPathForFile.
         const filePath = window.api.file.getPathForFile(file)
         if (filePath) {
           return window.api.file.get(filePath)
         }
-        return null
+        // A browser never exposes a path, so the dropped bytes are uploaded and
+        // come back as an entry the rest of the app can address by `/media/:id`.
+        return uploadBrowserFile(file)
       } catch (error) {
         logger.error('getFilesFromDropEvent - getPathForFile error:', error as Error)
         return null

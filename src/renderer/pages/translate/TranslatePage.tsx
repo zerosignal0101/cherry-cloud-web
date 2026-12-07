@@ -23,11 +23,12 @@ import { useSmoothStream } from '@renderer/hooks/useSmoothStream'
 import { useTemporaryValue } from '@renderer/hooks/useTemporaryValue'
 import { useTimer } from '@renderer/hooks/useTimer'
 import { ipcApi, useIpcOn } from '@renderer/ipc'
+import { uploadBrowserFile } from '@renderer/ipc/webFile'
 import { exportContentToNotes } from '@renderer/services/ExportService'
 import { toast } from '@renderer/services/toast'
-import { type FileMetadata, isImageFileMetadata } from '@renderer/types/file'
+import { type FileMetadata, FILE_TYPE, isImageFileMetadata } from '@renderer/types/file'
 import { formatErrorMessageWithPrefix } from '@renderer/utils/error'
-import { getFileExtension, isTextFile } from '@renderer/utils/file'
+import { getFileExtension } from '@renderer/utils/file'
 import { getFilesFromDropEvent, getTextFromDropEvent } from '@renderer/utils/input'
 import { getModelLogoRef } from '@renderer/utils/model'
 import { cn } from '@renderer/utils/style'
@@ -44,13 +45,13 @@ import {
   getBabelDocInstallationStatus
 } from '@shared/data/presets/binaryTools'
 import { BUILTIN_LANGUAGE } from '@shared/data/presets/translateLanguages'
+import type { FileEntryId } from '@shared/data/types/file'
 import type { FileProcessingTaskId } from '@shared/data/types/fileProcessing'
 import { isUniqueModelId, type Model as SelectorModel, type UniqueModelId } from '@shared/data/types/model'
 import type { TranslateHistory } from '@shared/data/types/translate'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
 import { MB } from '@shared/utils/constants'
-import { createFilePathHandle } from '@shared/utils/file'
-import { documentExts, imageExts, textExts } from '@shared/utils/file'
+import { createFileEntryHandle, createFilePathHandle, documentExts, imageExts, textExts } from '@shared/utils/file'
 import { isGatewayRoutableModel, isNonChatModel } from '@shared/utils/model'
 
 import TranslateHistoryList from './components/TranslateHistory'
@@ -649,19 +650,11 @@ const TranslatePage: FC = () => {
   const readFile = useCallback(
     async (file: FileMetadata) => {
       const read = async () => {
-        const fileExtension = getFileExtension(file.path)
+        // Uploaded entries address `/media/:id`, which carries no extension of its own.
+        const fileExtension = file.ext || getFileExtension(file.path)
         const isDocument = documentExts.includes(fileExtension)
-        let isText = false
-
-        if (!isDocument) {
-          try {
-            isText = await isTextFile(file.path)
-          } catch (error) {
-            logger.error('Failed to check file type.', error as Error)
-            toast.error(formatErrorMessageWithPrefix(error, t('translate.files.error.check_type')))
-            return
-          }
-        }
+        // Classify from metadata: the path is a `/media/:id` URL, not a filename.
+        const isText = !isDocument && (file.type === FILE_TYPE.TEXT || textExts.includes(fileExtension))
 
         if (!isText && !isDocument) {
           toast.error(t('common.file.not_supported', { type: fileExtension }))
@@ -701,9 +694,14 @@ const TranslatePage: FC = () => {
     async (file: FileMetadata) => {
       let taskId: FileProcessingTaskId
       try {
+        // An uploaded file is addressed by entry id; a `/media/:id` path means
+        // nothing to the server's file reads. Path handles remain for host files.
+        const handle = file.id
+          ? createFileEntryHandle(file.id as FileEntryId)
+          : createFilePathHandle(AbsoluteFilePathSchema.parse(file.path))
         const task = await ipcApi.request('file_processing.start_task', {
           feature: 'image_to_text',
-          file: createFilePathHandle(AbsoluteFilePathSchema.parse(file.path))
+          file: handle
         })
         taskId = task.id
       } catch (error) {
@@ -719,7 +717,8 @@ const TranslatePage: FC = () => {
 
   const processFile = useCallback(
     async (file: FileMetadata) => {
-      if (getFileExtension(file.path) === '.pdf') {
+      const fileExtension = file.ext || getFileExtension(file.path)
+      if (fileExtension === '.pdf') {
         const maxSize = 20 * MB
         if (file.size > maxSize) {
           toast.error(t('translate.files.error.too_large') + ` (0 ~ ${maxSize / MB} MB)`)
@@ -837,11 +836,9 @@ const TranslatePage: FC = () => {
             toast.info(t('common.file.not_supported', { type: getFileExtension(file.name) }))
             return
           }
-          const tempFilePath = await window.api.file.createTempFile(file.name)
-          const arrayBuffer = await file.arrayBuffer()
-          const uint8Array = new Uint8Array(arrayBuffer)
-          await window.api.file.write(tempFilePath, uint8Array)
-          selectedFile = await window.api.file.get(tempFilePath)
+          // The clipboard only carries bytes: upload them instead of writing a
+          // temp file, which the web build has no local filesystem for.
+          selectedFile = await uploadBrowserFile(file)
         } else {
           selectedFile = await window.api.file.get(filePath)
         }

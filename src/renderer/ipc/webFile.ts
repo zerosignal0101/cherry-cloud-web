@@ -1,4 +1,4 @@
-import type { FileHandle } from '@shared/data/types/file'
+import type { FileEntryId, FileHandle } from '@shared/data/types/file'
 import type { CreateInternalEntryInput } from '@shared/ipc/schemas/file'
 import { NOTES_ROOT_PATH } from '@shared/types/note'
 import { getFileTypeByExt } from '@shared/utils/file'
@@ -76,6 +76,18 @@ function splitName(filename: string): { name: string; ext: string | null } {
   return { name: base.slice(0, dot), ext: base.slice(dot + 1).toLowerCase() || null }
 }
 
+/** The file-entry id behind a same-origin `/media/:id` URL, or `null` for any other path. */
+function mediaEntryId(path: string): FileEntryId | null {
+  try {
+    const url = new URL(path, window.location.origin)
+    if (url.origin !== window.location.origin) return null
+    const match = /^\/media\/([^/]+)$/.exec(url.pathname)
+    return match ? (decodeURIComponent(match[1]) as FileEntryId) : null
+  } catch {
+    return null
+  }
+}
+
 /** Upload one browser `File`/`Blob` through the only write surface the server exposes. */
 export async function uploadFile(file: Blob, filename: string): Promise<UploadedFileEntry> {
   const body = new FormData()
@@ -85,6 +97,17 @@ export async function uploadFile(file: Blob, filename: string): Promise<Uploaded
     throw new Error(`Upload failed (HTTP ${response.status})`)
   }
   return (await response.json()) as UploadedFileEntry
+}
+
+/**
+ * Upload one browser `File` and shape it like the desktop `FileMetadata`.
+ *
+ * Drop and paste flows only have the browser's `File` — never an absolute path —
+ * so this is the single entry point that turns one into an entry the rest of the
+ * app can address (`id` for server reads, `/media/:id` for previews).
+ */
+export async function uploadBrowserFile(file: File): Promise<UploadedFileMetadata> {
+  return toUploadedMetadata(await uploadFile(file, file.name), file)
 }
 
 function toUploadedMetadata(uploaded: UploadedFileEntry, file: File): UploadedFileMetadata {
@@ -263,7 +286,18 @@ export const fileApi = {
   write: async (path: string, content: string): Promise<void> => {
     await ipcApi.request('notes.write', { path: notesPath(path), content })
   },
+  /**
+   * Desktop extracted text from a host path with the main process' document
+   * parsers. The browser only addresses uploaded entries, so a `/media/:id`
+   * URL is resolved server-side through `file.extract_text`; notes keep their
+   * sandboxed text read. Other paths stay rejected — a host path means nothing here.
+   */
   readExternal: async (path: string): Promise<string> => {
+    const entryId = mediaEntryId(path)
+    if (entryId) {
+      const { text } = await ipcApi.request('file.extract_text', { id: entryId })
+      return text ?? ''
+    }
     const result = await ipcApi.request('notes.read', { path: notesPath(path) })
     return result.content
   },

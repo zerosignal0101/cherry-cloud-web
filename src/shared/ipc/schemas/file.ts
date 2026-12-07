@@ -139,6 +139,14 @@ const clipboardCopyStatusSchema = z.union([
 export const fileRequestSchemas = {
   ...fileEditRequestSchemas,
   'file.read': defineRoute({ input: binaryReadInputSchema, output: binaryReadResultSchema }),
+  // Plain-text extraction from one stored entry. The browser can fetch the raw
+  // bytes of a `/media/:id`, but only the server owns the document parsers
+  // (officeparser/pdf/legacy doc), so text reads have to come back from here.
+  // `text: null` means the bytes are binary or too ambiguous to decode safely.
+  'file.extract_text': defineRoute({
+    input: z.strictObject({ id: FileEntryIdSchema }),
+    output: z.strictObject({ text: z.string().nullable() })
+  }),
   'file.write_if_unchanged': defineRoute({ input: writeIfUnchangedInputSchema, output: FileVersionSchema }),
   'file.batch_get_metadata': defineRoute({
     input: batchGetMetadataInputSchema,
