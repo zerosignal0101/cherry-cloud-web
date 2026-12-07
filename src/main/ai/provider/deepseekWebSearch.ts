@@ -13,29 +13,17 @@
  * `deepseek_read_url` covers the same ground server-side, and the official chat demo pairs it
  * with `deepseek_web_search` instead of shipping a fetch function next to the server tools.
  *
- * Every other function tool is dropped in the same pass for the same reason: the server tools
- * cannot be declared together with custom function calling, and the official chat demo sends
- * only the two server tools. Leaving a function in the body makes DeepSeek fall back to inline
- * `【cite:N】` text instead of the structured `url_citation` annotations the app renders.
- *
- * For the same reason the client citation contract is removed from `instructions`: server tools
- * report annotated spans instead of result ids, so `[cite:ID]` has nothing to bind to and the
- * model ends up inventing `【cite:N】` markers. The chat demo sends no citation instructions.
+ * Every other function tool is passed through untouched. DeepSeek documents that its server
+ * tools cannot be declared together with custom function calling, and stripping the functions
+ * does keep the server path clean — but it also removes MCP, knowledge base and `fs_read` from
+ * the turn, and a request reduced to the two server tools measurably weakens the answer. The
+ * app keeps its own tools and accepts that the server search may degrade instead.
  */
 
 import { WEB_FETCH_TOOL_NAME } from '@shared/ai/builtinTools'
 
 /** Models documented to run the plain Responses `web_search` tool. */
 const NATIVE_WEB_SEARCH_MODEL = /^deepseek-v4-pro(?:[-.]|$)/
-
-/** `<citations>` block from `CITATIONS_SYSTEM_PROMPT`, plus the blank line it was joined with. */
-const CLIENT_CITATIONS_BLOCK = /<citations>[\s\S]*?<\/citations>\s*/g
-
-function withoutClientCitationPrompt(json: Record<string, unknown>): Record<string, unknown> {
-  const instructions = json.instructions
-  if (typeof instructions !== 'string' || !instructions.includes('<citations>')) return json
-  return { ...json, instructions: instructions.replace(CLIENT_CITATIONS_BLOCK, '').trimStart() }
-}
 
 export function rewriteDeepSeekWebSearchBody(body: BodyInit | null | undefined): BodyInit | null | undefined {
   if (typeof body !== 'string') return body
@@ -48,15 +36,11 @@ export function rewriteDeepSeekWebSearchBody(body: BodyInit | null | undefined):
   }
 
   if (!Array.isArray(json.tools)) return body
+  // deepseek-v4-pro runs the plain web_search tool; leave it untouched.
+  if (typeof json.model === 'string' && NATIVE_WEB_SEARCH_MODEL.test(json.model)) return body
 
   const tools = json.tools as Array<{ type?: string; name?: string }>
-  if (!tools.some((tool) => tool?.type === 'web_search' || tool?.type === 'deepseek_web_search')) return body
-
-  const withoutPrompt = withoutClientCitationPrompt(json)
-  // deepseek-v4-pro runs the plain web_search tool already; only the prompt changes.
-  if (typeof json.model === 'string' && NATIVE_WEB_SEARCH_MODEL.test(json.model)) {
-    return withoutPrompt === json ? body : JSON.stringify(withoutPrompt)
-  }
+  if (!tools.some((tool) => tool?.type === 'web_search')) return body
 
   const rewritten: Array<{ type?: string; name?: string }> = []
   let readerDeclared = tools.some((tool) => tool?.type === 'deepseek_read_url')
@@ -73,11 +57,8 @@ export function rewriteDeepSeekWebSearchBody(body: BodyInit | null | undefined):
       }
       continue
     }
-    // Server tools and custom function calling cannot share a DeepSeek request; keep the
-    // request on the chat-demo shape instead of letting the function tools win.
-    if (tool?.type === 'function') continue
     rewritten.push(tool)
   }
 
-  return JSON.stringify({ ...withoutPrompt, tools: rewritten })
+  return JSON.stringify({ ...json, tools: rewritten })
 }
