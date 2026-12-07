@@ -29,6 +29,7 @@ import { FileManager } from '@main/services/file/FileManager'
 import { FileObservationService } from '@main/services/file/observation/FileObservationService'
 import { DirectoryTreeManager } from '@main/services/file/tree/DirectoryTreeManager'
 import { NetworkService } from '@main/services/network'
+import { PdfTranslationService } from '@main/services/PdfTranslationService'
 import { ProviderRegistryUpdaterService } from '@main/services/ProviderRegistryUpdaterService'
 import { StorageMonitorService } from '@main/services/StorageMonitorService'
 import { TrashService } from '@main/services/trash'
@@ -112,6 +113,7 @@ const webServices = [
   McpCatalogService,
   SkillSubscriptionService,
   BinaryManager,
+  PdfTranslationService,
   DoctorService,
   DoctorAgentService,
   AiStreamManager,

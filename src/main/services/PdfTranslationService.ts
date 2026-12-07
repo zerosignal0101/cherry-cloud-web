@@ -269,9 +269,10 @@ export class PdfTranslationService extends BaseService {
       const gatewayModelId = formatGatewayModelId(providerId, model.apiModelId ?? modelId)
 
       // The internal listener is independent of the user-facing gateway toggle and port.
-      gateway = await application
+      const scopedGateway = await application
         .get('ApiGatewayService')
         .createScopedCredential({ path: '/v1/chat/completions', model: gatewayModelId })
+      gateway = scopedGateway
       this.throwIfCancelled(job)
 
       await fs.promises.rm(outputDir, { force: true, recursive: true })
@@ -285,8 +286,8 @@ export class PdfTranslationService extends BaseService {
         request,
         outputDir,
         gatewayModelId,
-        `${gateway.baseUrl}/v1`,
-        gateway.apiKey,
+        `${scopedGateway.baseUrl}/v1`,
+        scopedGateway.apiKey,
         onProgress
       )
       this.throwIfCancelled(job)

@@ -176,6 +176,10 @@ export class WebApplication {
       'feature.files.trash': path.join(this.dataPaths.files, '.trash'),
       'feature.copilot.token_file': path.join(this.dataPaths.root, '.copilot_token'),
       'feature.notes.data': this.dataPaths.notes,
+      // BabelDOC's work dir and its HOME stay under DATA_DIR; the sidecar downloads
+      // models into this runtime home and must not touch the service user's home.
+      'feature.pdf_translation.temp': path.join(this.dataPaths.root, 'tmp', 'pdf-translation'),
+      'feature.pdf_translation.babeldoc': path.join(this.dataPaths.root, 'Runtime', 'babeldoc'),
       // Agent + skill data lives under DATA_DIR, matching the desktop layout
       // (`Data/Agents`, `Data/Skills`) without ever pointing at a user home.
       'feature.agents.data': path.join(this.dataPaths.root, 'Agents'),
