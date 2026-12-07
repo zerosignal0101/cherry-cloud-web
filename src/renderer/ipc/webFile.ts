@@ -1,7 +1,8 @@
 import type { FileEntryId, FileHandle } from '@shared/data/types/file'
 import type { CreateInternalEntryInput } from '@shared/ipc/schemas/file'
+import { AbsoluteFilePathSchema } from '@shared/types/file'
 import { NOTES_ROOT_PATH } from '@shared/types/note'
-import { getFileTypeByExt } from '@shared/utils/file'
+import { createFilePathHandle, getFileTypeByExt } from '@shared/utils/file'
 
 import { ipcApi } from './ipcApi'
 
@@ -76,8 +77,13 @@ function splitName(filename: string): { name: string; ext: string | null } {
   return { name: base.slice(0, dot), ext: base.slice(dot + 1).toLowerCase() || null }
 }
 
-/** The file-entry id behind a same-origin `/media/:id` URL, or `null` for any other path. */
-function mediaEntryId(path: string): FileEntryId | null {
+/**
+ * The file-entry id behind a same-origin `/media/:id` URL, or `null` for any other path.
+ *
+ * Uploaded metadata carries this URL in `path`, so every consumer that needs the
+ * entry (rather than a filesystem path) resolves it through here.
+ */
+export function mediaEntryIdFromPath(path: string): FileEntryId | null {
   try {
     const url = new URL(path, window.location.origin)
     if (url.origin !== window.location.origin) return null
@@ -287,19 +293,23 @@ export const fileApi = {
     await ipcApi.request('notes.write', { path: notesPath(path), content })
   },
   /**
-   * Desktop extracted text from a host path with the main process' document
-   * parsers. The browser only addresses uploaded entries, so a `/media/:id`
-   * URL is resolved server-side through `file.extract_text`; notes keep their
-   * sandboxed text read. Other paths stay rejected — a host path means nothing here.
+   * Desktop extracted text from any host path with the main process' document
+   * parsers. The browser addresses the same content three ways: an uploaded
+   * entry (`/media/:id`), a file under the notes sandbox, or another server
+   * path (workspaces, managed files). All three resolve to a server-side read;
+   * only paths the server cannot read fail.
    */
   readExternal: async (path: string): Promise<string> => {
-    const entryId = mediaEntryId(path)
-    if (entryId) {
-      const { text } = await ipcApi.request('file.extract_text', { id: entryId })
-      return text ?? ''
+    const entryId = mediaEntryIdFromPath(path)
+    if (!entryId && isNotesPath(path)) {
+      const result = await ipcApi.request('notes.read', { path: notesPath(path) })
+      return result.content
     }
-    const result = await ipcApi.request('notes.read', { path: notesPath(path) })
-    return result.content
+    const handle: FileHandle = entryId
+      ? { kind: 'entry', entryId }
+      : createFilePathHandle(AbsoluteFilePathSchema.parse(path))
+    const { text } = await ipcApi.request('file.extract_text', { handle })
+    return text ?? ''
   },
   checkFileName: (parentPath: string, name: string, isFile: boolean) =>
     ipcApi.request('notes.check_name', { parentPath: notesPath(parentPath), name, isFile }),

@@ -21,6 +21,7 @@ import { toast } from '@renderer/services/toast'
 import type { FileLocation } from '@renderer/types/fileLocation'
 import { safeOpen } from '@renderer/utils/file/safeOpen'
 import { getFilePreviewFileName, normalizeFilePreviewPath } from '@renderer/utils/filePreview'
+import type { FileHandle } from '@shared/data/types/file'
 import type { AbsoluteFilePath } from '@shared/types/file'
 import { createFilePathHandle } from '@shared/utils/file'
 
@@ -80,7 +81,8 @@ function FilePreviewState({ kind, filePath }: FilePreviewStateProps) {
   const keys = FILE_PREVIEW_STATE_KEYS[kind]
   // Only the "unsupported" state can fall back to an external open: the path is
   // already validated (unlike invalid_path) and points at a real file we simply
-  // cannot render inline. `safeOpen` enforces the unsafe-extension policy.
+  // cannot render inline. `safeOpen` enforces the unsafe-extension policy, and
+  // an uploaded entry is not something the desktop shell can open.
   const openablePath = kind === 'unsupported' ? filePath : undefined
   const handleOpenWithDefaultApp = () => {
     if (!openablePath) return
@@ -126,6 +128,7 @@ interface FilePreviewPluginRendererProps {
   location?: FileLocation
   fileName: string
   filePath: AbsoluteFilePath
+  fileHandle?: FileHandle
   metadata: FilePreviewFileMetadata
   metadataRequest?: FilePreviewMetadataRequest
   onSelectionReference?: FilePreviewPluginProps['onSelectionReference']
@@ -150,6 +153,7 @@ function preloadFilePreviewPlugin(descriptor: FilePreviewPlugin): PreloadedFileP
 function FilePreviewPluginRenderer({
   fileName,
   filePath,
+  fileHandle,
   metadata,
   metadataRequest,
   onSelectionReference,
@@ -176,6 +180,7 @@ function FilePreviewPluginRenderer({
       <PluginPreview
         filePath={filePath}
         fileName={fileName}
+        fileHandle={fileHandle}
         metadata={metadata}
         metadataRequest={metadataRequest}
         onSelectionReference={onSelectionReference}
@@ -191,7 +196,15 @@ function FilePreviewPluginRenderer({
 export interface FilePreviewProps {
   onLoadStateChange?: (state: { refreshKey: number; status: 'loading' | 'ready' | 'error' }) => void
   location?: FileLocation
-  filePath: AbsoluteFilePath
+  /** Host path of the file. Optional when `fileHandle` identifies an uploaded entry. */
+  filePath?: AbsoluteFilePath
+  /**
+   * Entry or path handle to read. Uploads only have an entry, and `/media/:id`
+   * is not a host path, so callers that hold an entry id must pass it here.
+   */
+  fileHandle?: FileHandle
+  /** Display name — also how the preview picks an extension plugin for entries. */
+  fileName?: string
   header?: ReactNode
   refreshKey?: number
   type?: FilePreviewType
@@ -203,6 +216,7 @@ export interface FilePreviewProps {
 interface NormalizedFilePreviewTarget {
   fileName: string
   filePath: AbsoluteFilePath
+  handle: FileHandle
 }
 
 type FilePreviewResolution =
@@ -221,6 +235,8 @@ type FilePreviewResolution =
 
 export function FilePreview({
   filePath,
+  fileHandle,
+  fileName,
   header,
   refreshKey = 0,
   type = 'file',
@@ -229,17 +245,35 @@ export function FilePreview({
   onLoadStateChange,
   location
 }: FilePreviewProps) {
-  const file = useMemo(() => {
+  const file = useMemo<NormalizedFilePreviewTarget | null>(() => {
     try {
+      if (fileHandle) {
+        const normalizedPath =
+          fileHandle.kind === 'entry'
+            ? normalizeFilePreviewPath(`/media/${encodeURIComponent(fileHandle.entryId)}`)
+            : normalizeFilePreviewPath(fileHandle.path)
+        return {
+          fileName: fileName ?? getFilePreviewFileName(normalizedPath),
+          filePath: normalizedPath,
+          handle: fileHandle
+        }
+      }
+      if (!filePath) return null
       const normalizedPath = normalizeFilePreviewPath(filePath)
-      return { fileName: getFilePreviewFileName(normalizedPath), filePath: normalizedPath }
+      return {
+        fileName: fileName ?? getFilePreviewFileName(normalizedPath),
+        filePath: normalizedPath,
+        handle: createFilePathHandle(normalizedPath)
+      }
     } catch {
       return null
     }
-  }, [filePath])
-  const observation = useFileObservation(file?.filePath)
+  }, [fileName, fileHandle, filePath])
+  // Only host paths participate in the observation stream; entries have no
+  // path to watch and their metadata is read directly by id.
+  const observation = useFileObservation(file?.handle.kind === 'path' ? file.filePath : undefined)
   const { t } = useTranslation()
-  const waitForObservation = observation.whenReady
+  const waitForObservation = file?.handle.kind === 'path' ? observation.whenReady : async () => {}
   const sourceRevision = `${refreshKey}:${observation.version}`
   const pluginGeneration = useRef({ sourceRevision, value: refreshKey })
   if (pluginGeneration.current.sourceRevision !== sourceRevision) {
@@ -258,7 +292,7 @@ export function FilePreview({
           .catch(() => {})
           .then(() => {
             if (current !== generation) throw new Error('Preview metadata request superseded')
-            return ipcApi.request('file.get_metadata', createFilePathHandle(file.filePath))
+            return ipcApi.request('file.get_metadata', file.handle)
           })
         // The host and retained source attach in passive effects, after this layout effect.
         void promise.catch(() => {})
@@ -314,7 +348,8 @@ export function FilePreview({
     void (async () => {
       try {
         const metadataPromise = metadataRequest.read()
-        const candidateDescriptor = resolveExtensionPlugin(file.filePath, filePreviewRegistry)
+        // An entry's `/media/:id` path carries no extension; the display name does.
+        const candidateDescriptor = resolveExtensionPlugin(file.fileName, filePreviewRegistry)
         const candidatePlugin = candidateDescriptor ? preloadFilePreviewPlugin(candidateDescriptor) : null
         const metadata = await metadataPromise
         if (cancelled) return
@@ -391,7 +426,9 @@ export function FilePreview({
   } else if (resolution.plugin) {
     preview = (
       <FilePreviewPluginRenderer
-        {...resolution.file}
+        fileName={resolution.file.fileName}
+        filePath={resolution.file.filePath}
+        fileHandle={resolution.file.handle}
         metadata={resolution.metadata}
         metadataRequest={metadataRequest?.read}
         onSelectionReference={onSelectionReference ? reportSelection : undefined}
@@ -403,7 +440,12 @@ export function FilePreview({
       />
     )
   } else {
-    preview = <FilePreviewState kind="unsupported" filePath={resolution.file.filePath} />
+    preview = (
+      <FilePreviewState
+        kind="unsupported"
+        filePath={resolution.file.handle.kind === 'path' ? resolution.file.filePath : undefined}
+      />
+    )
   }
 
   return (

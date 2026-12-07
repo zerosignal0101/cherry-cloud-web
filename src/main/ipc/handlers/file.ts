@@ -1,6 +1,8 @@
+import path from 'node:path'
+
 import { application } from '@application'
 import { loggerService } from '@logger'
-import { extractDocumentText } from '@main/ai/messages/attachmentTextExtraction'
+import { extractDocumentText, extractDocumentTextFromBytes } from '@main/ai/messages/attachmentTextExtraction'
 import { logFailure } from '@main/core/logger/logFailure'
 import {
   assertOutsideManagedStorageMutation,
@@ -77,7 +79,11 @@ const handlers: IpcHandlersFor<typeof fileRequestSchemas> = {
         })
     )
   },
-  'file.extract_text': async ({ id }) => ({ text: await extractDocumentText(id) }),
+  'file.extract_text': async ({ handle }) => {
+    if (handle.kind === 'entry') return { text: await extractDocumentText(handle.entryId) }
+    const { content } = await readByPath(handle.path, { encoding: 'binary' })
+    return { text: await extractDocumentTextFromBytes(content, path.extname(handle.path).slice(1).toLowerCase()) }
+  },
   'file.write_if_unchanged': async ({ handle, data, expectedVersion, expectedContentHash }) => {
     try {
       const fileManager = application.get('FileManager')

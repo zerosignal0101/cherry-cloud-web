@@ -487,6 +487,11 @@ const TranslatePage: FC = () => {
   const translatePdfText = useCallback(async (): Promise<void> => {
     if (!pdfFile || !selectedModelId || isProcessing || isTranslating) return
 
+    // An uploaded PDF has no host path; its entry's `/media/:id` URL is what the
+    // server-side extractor accepts.
+    const sourcePath = pdfFile.path ?? (pdfFile.entryId ? `/media/${encodeURIComponent(pdfFile.entryId)}` : null)
+    if (!sourcePath) return
+
     const requestId = ++pdfTextRequestIdRef.current
     pdfTextFallbackStartedRef.current = true
     setPdfTextFallbackActive(true)
@@ -498,9 +503,9 @@ const TranslatePage: FC = () => {
     try {
       const cached = pdfTextCacheRef.current
       const extractedText =
-        cached?.filePath === pdfFile.path ? cached.text : await window.api.file.readExternal(pdfFile.path, true)
+        cached?.filePath === sourcePath ? cached.text : await window.api.file.readExternal(sourcePath, true)
       if (pdfTextRequestIdRef.current !== requestId) return
-      pdfTextCacheRef.current = { filePath: pdfFile.path, text: extractedText }
+      pdfTextCacheRef.current = { filePath: sourcePath, text: extractedText }
 
       if (!extractedText.trim()) {
         setPdfTextOcrRequired(true)
@@ -581,10 +586,9 @@ const TranslatePage: FC = () => {
       // already gated — a future non-PDF file translation has no viewer to restore into
       // and never offers the button.
       if (history.kind === 'file') {
-        // A moved-away source still resolves (external entries keep their recorded path,
-        // and the left pane renders its own unavailable state); a null path means the
-        // entry itself is gone, which leaves nothing to show side by side.
-        if (!files?.source?.path || !files.target?.path) {
+        // Both refs must still resolve; a missing one leaves nothing to show side
+        // by side, so the preview button reports unavailable instead.
+        if (!files?.source || !files.target) {
           toast.error(t('translate.history.file.unavailable'))
           return
         }
@@ -592,8 +596,11 @@ const TranslatePage: FC = () => {
         textRequestIdRef.current += 1
         if (isTranslating) cancel()
         smoothReset('')
-        setRestoredPdf({ output: { outputPath: files.target.path, fileName: history.targetText }, key: history.id })
-        setPdfFile({ name: history.sourceText, path: files.source.path })
+        setRestoredPdf({
+          output: { entryId: files.target.entryId, fileName: history.targetText },
+          key: history.id
+        })
+        setPdfFile({ name: history.sourceText, entryId: files.source.entryId })
       } else {
         resetPdfMode()
         textRequestIdRef.current += 1
@@ -731,7 +738,12 @@ const TranslatePage: FC = () => {
         setPdfTextFallbackActive(false)
         setPdfTextOcrRequired(false)
         setIsPdfTextExtracting(false)
-        setPdfFile({ name: file.name, path: AbsoluteFilePathSchema.parse(file.path) })
+        setPdfFile({
+          // Keep the extension: translate history identifies PDF rows by name.
+          name: file.origin_name || file.name,
+          path: AbsoluteFilePathSchema.parse(file.path),
+          entryId: file.id as FileEntryId | undefined
+        })
         return
       }
 
@@ -1021,7 +1033,7 @@ const TranslatePage: FC = () => {
               </div>
             }>
             <PdfTranslationView
-              key={restoredPdf?.key ?? pdfFile.path}
+              key={restoredPdf?.key ?? pdfFile.entryId ?? pdfFile.path}
               file={pdfFile}
               restoredOutput={restoredPdf?.output}
               modelId={isSelectedPdfModelRoutable ? selectedModelId : undefined}

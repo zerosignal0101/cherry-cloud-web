@@ -449,7 +449,7 @@ vi.mock('../pdf/PdfTranslationView', () => {
     babelDocAvailability: 'checking' | 'available' | 'missing' | 'outdated'
     babelDocInstalling: boolean
     textFallback?: { content: React.ReactNode; ocrRequired: boolean }
-    restoredOutput?: { outputPath: string; fileName: string } | null
+    restoredOutput?: { entryId: string; fileName: string } | null
     onClose: () => void
     onHandleChange: (handle: typeof pdfHandleMock | null) => void
     onStatusChange: (status: { phase: 'idle'; running: false }) => void
@@ -468,7 +468,7 @@ vi.mock('../pdf/PdfTranslationView', () => {
         data-testid="pdf-translation-view"
         data-file-path={props.file.path}
         data-state-file-path={stateFilePath}
-        data-restored-output={props.restoredOutput?.outputPath}>
+        data-restored-output={props.restoredOutput?.entryId}>
         <span data-testid="babeldoc-availability">{props.babelDocAvailability}</span>
         {(props.babelDocAvailability === 'missing' || props.babelDocAvailability === 'outdated') &&
           !props.textFallback && (
@@ -1929,7 +1929,7 @@ describe('TranslatePage', () => {
 
     const view = await screen.findByTestId('pdf-translation-view')
     expect(view).toHaveAttribute('data-file-path', '/tmp/paper.pdf')
-    expect(view).toHaveAttribute('data-restored-output', '/tmp/files/entry-target.pdf')
+    expect(view).toHaveAttribute('data-restored-output', 'entry-target')
     await waitFor(() => {
       expect(MockUsePreferenceUtils.getPreferenceValue('feature.translate.page.source_language')).toBe('auto')
     })

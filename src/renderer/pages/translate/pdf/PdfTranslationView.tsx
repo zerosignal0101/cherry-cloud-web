@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import { AlertCircle, Download, Languages, X } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, CircularProgress, EmptyState, Tooltip } from '@cherrystudio/ui'
@@ -14,11 +14,13 @@ import { toast } from '@renderer/services/toast'
 import { formatErrorMessageWithPrefix } from '@renderer/utils/error'
 import { uuid } from '@renderer/utils/uuid'
 import type { TranslateLangCode, TranslateSourceLanguage } from '@shared/data/preference/preferenceTypes'
+import type { FileEntryId } from '@shared/data/types/file'
 import type { UniqueModelId } from '@shared/data/types/model'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { translateErrorCodes } from '@shared/ipc/errors/translate'
 import type { PdfTranslationProgressStage, PdfTranslationStage } from '@shared/ipc/schemas/translate'
 import type { AbsoluteFilePath } from '@shared/types/file'
+import { createFileEntryHandle, createFilePathHandle } from '@shared/utils/file'
 
 import { saveTranslationFileAs } from '../translationFiles'
 
@@ -26,7 +28,10 @@ const logger = loggerService.withContext('PdfTranslationView')
 
 export interface PdfTranslationFile {
   name: string
-  path: AbsoluteFilePath
+  /** Host path, absent for uploaded entries. */
+  path?: AbsoluteFilePath
+  /** Uploaded entry — the only identity an upload has. */
+  entryId?: FileEntryId
 }
 
 type PdfTranslationPhase = PdfTranslationStage | 'idle' | 'success' | 'error'
@@ -68,9 +73,9 @@ interface PdfTranslationViewProps {
   onBabelDocUnavailable: () => void
 }
 
-/** A finished translation: where the managed PDF lives and what to call it in "save as". */
+/** A finished translation: the managed entry and what to call it in "save as". */
 export interface PdfTranslationOutput {
-  outputPath: AbsoluteFilePath
+  entryId: FileEntryId
   fileName: string
 }
 
@@ -81,7 +86,7 @@ interface PdfTranslationUiProgress {
 }
 
 type PdfTranslationResultState =
-  | { type: 'output'; outputPath: AbsoluteFilePath; fileName: string }
+  | { type: 'output'; entryId: FileEntryId; fileName: string }
   | { type: 'progress'; progress: PdfTranslationUiProgress }
   | { type: 'preparing' }
   | { type: 'ocr_required' }
@@ -145,7 +150,7 @@ const getResultState = ({
   babelDocInstalling: boolean
   error: Error | null
 }): PdfTranslationResultState => {
-  if (output) return { type: 'output', outputPath: output.outputPath, fileName: output.fileName }
+  if (output) return { type: 'output', entryId: output.entryId, fileName: output.fileName }
   if (isRunningPhase(phase)) {
     if (progress) return { type: 'progress', progress }
     return { type: 'preparing' }
@@ -194,6 +199,8 @@ const PdfTranslationView = ({
   const [error, setError] = useState<Error | null>(null)
   const [progress, setProgress] = useState<PdfTranslationUiProgress | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
+  // Stable per entry so the preview's metadata request is not restarted every render.
+  const sourceHandle = useMemo(() => (file.entryId ? createFileEntryHandle(file.entryId) : undefined), [file.entryId])
 
   const cancel = useCallback(() => {
     const jobId = activeJobIdRef.current
@@ -206,7 +213,12 @@ const PdfTranslationView = ({
 
   const start = useCallback(
     (targetLangCode: TranslateLangCode) => {
-      if (!modelId || activeJobIdRef.current) return
+      const source = file.entryId
+        ? createFileEntryHandle(file.entryId)
+        : file.path
+          ? createFilePathHandle(file.path)
+          : null
+      if (!modelId || activeJobIdRef.current || !source) return
 
       const jobId = uuid()
       activeJobIdRef.current = jobId
@@ -223,7 +235,8 @@ const PdfTranslationView = ({
           jobId,
           modelId,
           sourceLangCode,
-          sourcePath: file.path,
+          source,
+          sourceName: file.name,
           targetLangCode
         })
         .then((result) => {
@@ -257,7 +270,7 @@ const PdfTranslationView = ({
           setPhase('error')
         })
     },
-    [file.path, invalidate, modelId, onBabelDocUnavailable, sourceLangCode, t]
+    [file.entryId, file.name, file.path, invalidate, modelId, onBabelDocUnavailable, sourceLangCode, t]
   )
 
   useIpcOn('translate.pdf.stage', ({ jobId, stage }) => {
@@ -305,7 +318,7 @@ const PdfTranslationView = ({
   const exportOutput = useCallback(async () => {
     if (!output) return
     try {
-      await saveTranslationFileAs(output.outputPath, output.fileName)
+      await saveTranslationFileAs(output.entryId, output.fileName)
     } catch (cause) {
       toast.error(formatErrorMessageWithPrefix(cause, t('translate.pdf.export_failed')))
     }
@@ -344,7 +357,7 @@ const PdfTranslationView = ({
               </Tooltip>
             </>
           }>
-          <FilePreview filePath={file.path} refreshKey={0} />
+          <FilePreview filePath={file.path} fileHandle={sourceHandle} fileName={file.name} refreshKey={0} />
         </PdfPane>
         <PdfPane
           header={
@@ -376,6 +389,12 @@ const PdfTranslationView = ({
   )
 }
 
+/** Stable handle for the managed output entry, so the preview reads it once. */
+const OutputFilePreview = ({ entryId, fileName }: { entryId: FileEntryId; fileName: string }) => {
+  const handle = useMemo(() => createFileEntryHandle(entryId), [entryId])
+  return <FilePreview fileHandle={handle} fileName={fileName} refreshKey={0} />
+}
+
 const PdfTranslationResult = ({
   state,
   onInstallBabelDoc
@@ -387,7 +406,7 @@ const PdfTranslationResult = ({
 
   switch (state.type) {
     case 'output':
-      return <FilePreview filePath={state.outputPath} refreshKey={0} />
+      return <OutputFilePreview entryId={state.entryId} fileName={state.fileName} />
     case 'progress': {
       const progressLabel = getProgressLabel(t, state.progress.stage)
       if (state.progress.stageProgress === null) return <CenteredLoading label={progressLabel} />

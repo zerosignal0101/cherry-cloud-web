@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import type { LineComment } from '@renderer/components/FileEditor'
 import type { FileLocation } from '@renderer/types/fileLocation'
 import type { SelectionReference } from '@renderer/types/selectionReference'
+import type { FileHandle } from '@shared/data/types/file'
 import type { AbsoluteFilePath, PhysicalFileMetadata } from '@shared/types/file'
 
 /** Both fields are what a `SelectionReference.fileStamp` is made of, so a plugin can build one. */
@@ -14,6 +15,8 @@ export interface FilePreviewPluginProps {
   location?: FileLocation
   filePath: AbsoluteFilePath
   fileName: string
+  /** Entry or path the host resolved; entry handles avoid any host path for uploads. */
+  fileHandle?: FileHandle
   metadata: FilePreviewFileMetadata
   /** Shares the host's current metadata request, including while an earlier preview is retained. */
   metadataRequest?: FilePreviewMetadataRequest

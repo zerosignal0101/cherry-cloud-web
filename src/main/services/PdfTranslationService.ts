@@ -9,6 +9,7 @@ import * as z from 'zod'
 
 import { application } from '@application'
 import { notifyDataApiDataChange } from '@data/dataApiDataChange'
+import { fileEntryService } from '@data/services/FileEntryService'
 import { modelService } from '@data/services/ModelService'
 import { translateHistoryService } from '@data/services/TranslateHistoryService'
 import { loggerService } from '@logger'
@@ -26,7 +27,7 @@ import {
   type TranslateSourceLanguage
 } from '@shared/data/preference/preferenceTypes'
 import { BABELDOC_TOOL_NAME, getBabelDocInstallationStatus } from '@shared/data/presets/binaryTools'
-import { type FileEntry, SafeNameSchema } from '@shared/data/types/file'
+import { type FileEntryId, type FileEntry, type FileHandle, SafeNameSchema } from '@shared/data/types/file'
 import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { translateErrorCodes } from '@shared/ipc/errors/translate'
@@ -104,15 +105,17 @@ const createOcrRequiredError = (): IpcError =>
 
 interface PdfTranslationRequest {
   jobId: string
-  sourcePath: AbsoluteFilePath
+  /** Entry or host path. Uploads only have an entry, so the service resolves the path. */
+  source: FileHandle
+  sourceName: string
   sourceLangCode: TranslateSourceLanguage
   targetLangCode: TranslateLangCode
   modelId: UniqueModelId
 }
 
 interface PdfTranslationResult {
-  /** Managed path of the translated PDF (`{userData}/Data/Files/{id}.pdf`), not the sidecar's temp output. */
-  outputPath: AbsoluteFilePath
+  /** Managed entry of the translated PDF, addressed by the renderer as `/media/:id`. */
+  entryId: FileEntryId
   fileName: string
 }
 
@@ -251,8 +254,9 @@ export class PdfTranslationService extends BaseService {
       // removal) always pairs with it — a throw from the resolves above can't leave
       // the id wedged in `activeJobs`.
       this.activeJobs.set(request.jobId, job)
-      await fs.promises.access(request.sourcePath, fs.constants.R_OK)
-      if (path.extname(request.sourcePath).toLowerCase() !== '.pdf') {
+      const sourcePath = this.resolveSourcePath(request)
+      await fs.promises.access(sourcePath, fs.constants.R_OK)
+      if (path.extname(sourcePath).toLowerCase() !== '.pdf') {
         throw new Error('PDF translation requires a .pdf source file')
       }
 
@@ -277,6 +281,7 @@ export class PdfTranslationService extends BaseService {
       await this.runSidecar(
         job,
         executable,
+        sourcePath,
         request,
         outputDir,
         gatewayModelId,
@@ -289,13 +294,13 @@ export class PdfTranslationService extends BaseService {
       // BabelDOC Stream 0.6.4.post1 inserts a `.no_watermark` segment into the mono filename whenever the
       // watermark mode is not `watermarked` (we pass `--watermark-output-mode no_watermark`), e.g.
       // `paper.no_watermark.zh-CN.mono.pdf`. Omitting it would ENOENT here and delete the artifact.
-      const fileName = `${path.parse(request.sourcePath).name}.no_watermark.${normalizeLanguageCode(request.targetLangCode)}.mono.pdf`
+      const fileName = `${path.parse(sourcePath).name}.no_watermark.${normalizeLanguageCode(request.targetLangCode)}.mono.pdf`
       const outputPath = AbsoluteFilePathSchema.parse(path.join(outputDir, fileName))
       await fs.promises.access(outputPath, fs.constants.R_OK)
       this.reportProgress(job, { stage: 'rendering', stageProgress: 100, overallProgress: 100 }, onProgress)
       // `await` (not a bare `return`) so the `finally` below cannot delete the temp dir
       // out from under the copy into FileManager.
-      return await this.persistResult(request, outputPath, job)
+      return await this.persistResult(request, sourcePath, outputPath, job)
     } catch (error) {
       // Surface the failure to the main-process log (the stderr tail rides along in the
       // reject message on the non-zero-exit path). Cancellation is expected; IpcErrors
@@ -336,7 +341,12 @@ export class PdfTranslationService extends BaseService {
    * file the user sees in the file manager until the cleanup grace window elapses, so it
    * is compensated away — the same shape as `withCreatedImageEntry`.
    */
-  private async persistResult(request: PdfTranslationRequest, outputPath: AbsoluteFilePath, job: ActivePdfTranslation) {
+  private async persistResult(
+    request: PdfTranslationRequest,
+    sourcePath: AbsoluteFilePath,
+    outputPath: AbsoluteFilePath,
+    job: ActivePdfTranslation
+  ) {
     const fileManager = application.get('FileManager')
     let translated: FileEntry | null = null
 
@@ -350,12 +360,12 @@ export class PdfTranslationService extends BaseService {
       const entry = await this.renameToDisplayName(created, request)
       const fileName = entry.ext ? `${entry.name}.${entry.ext}` : entry.name
 
-      const source = await this.registerSourceEntry(request.sourcePath, request.jobId)
+      const source = await this.registerSourceEntry(request, sourcePath)
       this.throwIfCancelled(job)
 
       const history = application.get('DbService').withWriteTx((tx) =>
         translateHistoryService.createFileTx(tx, {
-          sourceText: path.basename(request.sourcePath),
+          sourceText: request.sourceName,
           targetText: fileName,
           sourceLanguage: toPersistedLangCodeOrNull(request.sourceLangCode),
           targetLanguage: toPersistedLangCodeOrNull(request.targetLangCode),
@@ -365,7 +375,7 @@ export class PdfTranslationService extends BaseService {
       )
       notifyDataApiDataChange([{ endpoint: '/translate/histories', kind: 'membership', entityIds: [history.id] }])
 
-      return { outputPath: fileManager.getPhysicalPath(entry.id), fileName }
+      return { entryId: entry.id, fileName }
     } catch (error) {
       const cancelled = job.cancelled
       if (!cancelled) {
@@ -395,7 +405,7 @@ export class PdfTranslationService extends BaseService {
    * name instead: cosmetics must not sink a translation the user already paid for.
    */
   private async renameToDisplayName(entry: FileEntry, request: PdfTranslationRequest): Promise<FileEntry> {
-    const displayName = `${path.parse(request.sourcePath).name}.${normalizeLanguageCode(request.targetLangCode)}`
+    const displayName = `${path.parse(request.sourceName).name}.${normalizeLanguageCode(request.targetLangCode)}`
     if (!SafeNameSchema.safeParse(displayName).success) {
       logger.warn('Kept the BabelDOC-derived name; the display name is not a safe file name', {
         jobId: request.jobId
@@ -422,8 +432,14 @@ export class PdfTranslationService extends BaseService {
    * the translation, which is already on disk — so a failure costs the "source" ref, not
    * the history row.
    */
-  private async registerSourceEntry(sourcePath: AbsoluteFilePath, jobId: string): Promise<FileEntry | null> {
+  private async registerSourceEntry(
+    request: PdfTranslationRequest,
+    sourcePath: AbsoluteFilePath
+  ): Promise<FileEntry | null> {
     try {
+      // An uploaded source is already a managed entry: reference it directly instead
+      // of registering its storage path as a separate external file.
+      if (request.source.kind === 'entry') return fileEntryService.findById(request.source.entryId)
       return await application.get('FileManager').ensureExternalEntry({
         externalPath: sourcePath,
         cleanupPolicy: 'delete_when_unreferenced'
@@ -431,11 +447,18 @@ export class PdfTranslationService extends BaseService {
     } catch (error) {
       logger.warn('Failed to reference the source PDF; recording the translation without it', {
         error: String(error),
-        jobId,
+        jobId: request.jobId,
         sourcePath
       })
       return null
     }
+  }
+
+  /** The uploaded entry's managed storage path, or the caller's host path as-is. */
+  private resolveSourcePath(request: PdfTranslationRequest): AbsoluteFilePath {
+    return request.source.kind === 'entry'
+      ? application.get('FileManager').getPhysicalPath(request.source.entryId)
+      : request.source.path
   }
 
   private async resolveSidecar(): Promise<string> {
@@ -464,6 +487,7 @@ export class PdfTranslationService extends BaseService {
   private async runSidecar(
     job: ActivePdfTranslation,
     executable: string,
+    sourcePath: AbsoluteFilePath,
     request: PdfTranslationRequest,
     outputDir: string,
     gatewayModelId: string,
@@ -477,7 +501,7 @@ export class PdfTranslationService extends BaseService {
       '--config',
       configPath,
       '--files',
-      request.sourcePath,
+      sourcePath,
       '--output',
       outputDir,
       '--openai',

@@ -184,7 +184,8 @@ describe('PdfTranslationService', () => {
     const result = await service.translate({
       jobId: 'job-1',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -231,7 +232,7 @@ describe('PdfTranslationService', () => {
     expect(disposeCredential).toHaveBeenCalledOnce()
     expect(result).toEqual({
       fileName: 'research paper.zh-CN.pdf',
-      outputPath: managedPath(TRANSLATED_ENTRY_ID)
+      entryId: TRANSLATED_ENTRY_ID
     })
   })
 
@@ -284,7 +285,8 @@ describe('PdfTranslationService', () => {
       {
         jobId: 'job-progress',
         modelId: 'openai::gpt-4.1-internal',
-        sourcePath: SOURCE_PATH,
+        source: { kind: 'path', path: SOURCE_PATH },
+        sourceName: 'research paper.pdf',
         sourceLangCode: 'en-us',
         targetLangCode: 'zh-cn'
       },
@@ -307,7 +309,8 @@ describe('PdfTranslationService', () => {
     const result = await service.translate({
       jobId: 'job-language-aliases',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'zh-hans',
       targetLangCode: 'zh-hant'
     })
@@ -323,7 +326,8 @@ describe('PdfTranslationService', () => {
     await service.translate({
       jobId: 'job-history',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -362,7 +366,8 @@ describe('PdfTranslationService', () => {
     await service.translate({
       jobId: 'job-auto-lang',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'auto',
       targetLangCode: 'zh-cn'
     })
@@ -377,7 +382,8 @@ describe('PdfTranslationService', () => {
     const result = await service.translate({
       jobId: 'job-source-unreferenceable',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -407,7 +413,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-cancel-persistence',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -435,7 +442,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-history-failure',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -457,7 +465,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-entry-failure',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -496,7 +505,8 @@ describe('PdfTranslationService', () => {
     const result = await service.translate({
       jobId: 'job-unsafe-display-name',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath,
+      source: { kind: 'path', path: sourcePath },
+      sourceName: path.basename(sourcePath),
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -513,7 +523,8 @@ describe('PdfTranslationService', () => {
     const result = await service.translate({
       jobId: 'job-display-name-failed',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -549,7 +560,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-reconcile-failed',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -575,7 +587,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-outdated',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -606,7 +619,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-scanned-pdf',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -628,7 +642,8 @@ describe('PdfTranslationService', () => {
     const pending = service.translate({
       jobId: 'job-cancel',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -668,7 +683,8 @@ describe('PdfTranslationService', () => {
     const pending = service.translate({
       jobId: 'job-cancel-race',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -697,7 +713,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-stop',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -737,7 +754,8 @@ describe('PdfTranslationService', () => {
       service.translate({
         jobId,
         modelId: 'openai::gpt-4.1-internal',
-        sourcePath: SOURCE_PATH,
+        source: { kind: 'path', path: SOURCE_PATH },
+        sourceName: 'research paper.pdf',
         sourceLangCode: 'en-us',
         targetLangCode: 'zh-cn'
       })
@@ -777,7 +795,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-nonzero-exit',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -809,7 +828,8 @@ describe('PdfTranslationService', () => {
     const translation = service.translate({
       jobId: 'job-missing-finish',
       modelId: 'openai::gpt-4.1-internal',
-      sourcePath: SOURCE_PATH,
+      source: { kind: 'path', path: SOURCE_PATH },
+      sourceName: 'research paper.pdf',
       sourceLangCode: 'en-us',
       targetLangCode: 'zh-cn'
     })
@@ -855,7 +875,8 @@ describe('PdfTranslationService', () => {
       await service.translate({
         jobId: 'job-proxy',
         modelId: 'openai::gpt-4.1-internal',
-        sourcePath: SOURCE_PATH,
+        source: { kind: 'path', path: SOURCE_PATH },
+        sourceName: 'research paper.pdf',
         sourceLangCode: 'en-us',
         targetLangCode: 'zh-cn'
       })
@@ -956,7 +977,8 @@ describe('PdfTranslationService', () => {
       await service.translate({
         jobId: 'job-ca-bundle',
         modelId: 'openai::gpt-4.1-internal',
-        sourcePath: SOURCE_PATH,
+        source: { kind: 'path', path: SOURCE_PATH },
+        sourceName: 'research paper.pdf',
         sourceLangCode: 'en-us',
         targetLangCode: 'zh-cn'
       })

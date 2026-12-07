@@ -1,13 +1,10 @@
 import { dataApiService } from '@data/DataApiService'
-import { ipcApi } from '@renderer/ipc'
 import { type FileEntryId, translateHistorySourceType } from '@shared/data/types/file'
 import type { TranslateHistory } from '@shared/data/types/translate'
-import type { AbsoluteFilePath } from '@shared/types/file'
 
-/** A file a `kind='file'` history row points at. `path` is `null` once the entry is gone. */
+/** A file a `kind='file'` history row points at, addressed only by its entry id. */
 export interface TranslationFile {
   entryId: FileEntryId
-  path: AbsoluteFilePath | null
 }
 
 export interface TranslationFiles {
@@ -21,8 +18,8 @@ export interface TranslationFiles {
  * Resolve a `kind='file'` history row into the two files it owns.
  *
  * Fetched on demand rather than carried on `TranslateHistory`: the entry ids matter
- * only when the user opens one row, and a physical path is filesystem state that
- * would go stale the moment a list response cached it.
+ * only when the user opens one row, and a physical path is server-side state the
+ * renderer must not depend on.
  */
 export async function loadTranslationFiles(historyId: string): Promise<TranslationFiles> {
   const refs = await dataApiService.get('/files/refs', {
@@ -32,12 +29,7 @@ export async function loadTranslationFiles(historyId: string): Promise<Translati
   const byRole = new Map(
     refs.flatMap((ref) => (ref.sourceType === translateHistorySourceType ? [[ref.role, ref.fileEntryId] as const] : []))
   )
-  const ids = [...byRole.values()]
-  if (ids.length === 0) return { source: null, target: null }
-
-  const paths = await ipcApi.request('file.batch_get_physical_paths', { ids })
-  const toFile = (entryId: FileEntryId | undefined): TranslationFile | null =>
-    entryId ? { entryId, path: paths[entryId] ?? null } : null
+  const toFile = (entryId: FileEntryId | undefined): TranslationFile | null => (entryId ? { entryId } : null)
 
   return { source: toFile(byRole.get('source')), target: toFile(byRole.get('target')) }
 }
@@ -57,9 +49,14 @@ export function isPdfTranslation(history: TranslateHistory): boolean {
   return history.kind === 'file' && isPdfName(history.sourceText) && isPdfName(history.targetText)
 }
 
-/** Copy a translated file to a user-chosen location via the save dialog. */
-export async function saveTranslationFileAs(path: AbsoluteFilePath, fileName: string): Promise<void> {
-  const content = await window.api.fs.read(path)
+/**
+ * Download a translated file under a user-chosen name.
+ *
+ * Uploaded artifacts only exist as a file entry, so the bytes come from the
+ * same-origin `/media/:id` route instead of a host path.
+ */
+export async function saveTranslationFileAs(entryId: FileEntryId, fileName: string): Promise<void> {
+  const content = await window.api.fs.read(`/media/${encodeURIComponent(entryId)}`)
   const ext = fileName.split('.').pop()
   const filters = ext && ext !== fileName ? [{ name: ext.toUpperCase(), extensions: [ext] }] : []
   await window.api.file.save(fileName, content, { filters })

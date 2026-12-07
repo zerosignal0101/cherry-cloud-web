@@ -60,13 +60,14 @@ export default function ElectronFilePreview({
   metadata,
   metadataRequest,
   refreshKey,
-  onSelectionReference
+  onSelectionReference,
+  fileHandle
 }: FilePreviewPluginProps) {
   const { i18n, t } = useTranslation()
   const sourceMetadata = metadataRequest ?? metadata
   const source = useMemo(
-    () => createElectronPreviewSource(filePath, fileName, sourceMetadata),
-    [filePath, fileName, sourceMetadata]
+    () => createElectronPreviewSource(filePath, fileName, sourceMetadata, fileHandle),
+    [fileHandle, filePath, fileName, sourceMetadata]
   )
   const resources = useMemo<PreviewResources>(
     () => ({

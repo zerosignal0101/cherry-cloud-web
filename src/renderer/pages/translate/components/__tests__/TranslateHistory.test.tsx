@@ -243,7 +243,7 @@ describe('TranslateHistory', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'translate.history.file.export' }))
       await waitFor(() =>
-        expect(fileMocks.saveTranslationFileAs).toHaveBeenCalledWith('/tmp/files/entry-target.pdf', 'paper.zh-CN.pdf')
+        expect(fileMocks.saveTranslationFileAs).toHaveBeenCalledWith('entry-target', 'paper.zh-CN.pdf')
       )
     })
 

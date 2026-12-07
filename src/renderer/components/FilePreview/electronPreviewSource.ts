@@ -1,5 +1,6 @@
 import { assertPreviewRange, PreviewError, type PreviewSource } from '@cherrystudio/file-preview/core'
 import { ipcApi } from '@renderer/ipc'
+import type { FileHandle } from '@shared/data/types/file'
 import type { AbsoluteFilePath, FileVersion } from '@shared/types/file'
 import { createFilePathHandle } from '@shared/utils/file'
 
@@ -7,14 +8,20 @@ import type { FilePreviewFileMetadata, FilePreviewMetadataRequest } from './type
 
 const RANGE_CHUNK_SIZE_BYTES = 1024 * 1024
 
+/**
+ * Reads preview bytes through the file IPC.
+ *
+ * `handle` defaults to the path handle for host files; uploaded entries pass
+ * their entry handle so previews never need a host path.
+ */
 export function createElectronPreviewSource(
   filePath: AbsoluteFilePath,
   name: string,
-  metadata: FilePreviewFileMetadata | FilePreviewMetadataRequest
+  metadata: FilePreviewFileMetadata | FilePreviewMetadataRequest,
+  handle: FileHandle = createFilePathHandle(filePath)
 ): PreviewSource {
-  const handle = createFilePathHandle(filePath)
   return {
-    id: filePath,
+    id: handle.kind === 'entry' ? handle.entryId : filePath,
     name,
     async open(signal) {
       signal?.throwIfAborted()

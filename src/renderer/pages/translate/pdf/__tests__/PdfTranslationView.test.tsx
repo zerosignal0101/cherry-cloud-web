@@ -32,7 +32,19 @@ vi.mock('@renderer/ipc', () => ({
 }))
 vi.mock('@renderer/utils/uuid', () => ({ uuid: mocks.uuid }))
 vi.mock('@renderer/components/FilePreview', () => ({
-  FilePreview: ({ filePath }: { filePath: string }) => <div data-testid="pdf-preview" data-file-path={filePath} />
+  FilePreview: ({
+    filePath,
+    fileHandle
+  }: {
+    filePath?: string
+    fileHandle?: { kind: 'entry'; entryId: string } | { kind: 'path'; path: string }
+  }) => (
+    <div
+      data-testid="pdf-preview"
+      data-file-path={filePath}
+      data-entry-id={fileHandle?.kind === 'entry' ? fileHandle.entryId : undefined}
+    />
+  )
 }))
 
 describe('PdfTranslationView', () => {
@@ -47,7 +59,7 @@ describe('PdfTranslationView', () => {
   it('translates through IpcApi and previews the translated PDF beside the source', async () => {
     mocks.ipcRequest.mockImplementation(async (route: string) => {
       if (route === 'translate.pdf.start') {
-        return { fileName: 'paper.zh-CN.mono.pdf', outputPath: '/tmp/job/paper.zh-CN.mono.pdf' }
+        return { entryId: 'entry-translated', fileName: 'paper.zh-CN.mono.pdf' }
       }
       return undefined
     })
@@ -84,19 +96,20 @@ describe('PdfTranslationView', () => {
         jobId: 'b289bad7-a813-4cf7-91c0-2a9dc82235b2',
         modelId: 'openai::gpt-4.1',
         sourceLangCode: 'en-us',
-        sourcePath: '/tmp/paper.pdf',
+        source: { kind: 'path', path: '/tmp/paper.pdf' },
+        sourceName: 'paper.pdf',
         targetLangCode: 'zh-cn'
       })
     )
     await waitFor(() => expect(screen.getAllByTestId('pdf-preview')).toHaveLength(2))
-    expect(screen.getAllByTestId('pdf-preview')[1]).toHaveAttribute('data-file-path', '/tmp/job/paper.zh-CN.mono.pdf')
+    expect(screen.getAllByTestId('pdf-preview')[1]).toHaveAttribute('data-entry-id', 'entry-translated')
     expect(onStatusChange).toHaveBeenLastCalledWith({ phase: 'success', running: false })
     expect(mocks.invalidateCache).toHaveBeenCalledWith('/translate/histories')
   })
 
   it('shows stable streamed progress for the active PDF translation job', async () => {
-    let resolveStart!: (result: { fileName: string; outputPath: string }) => void
-    const startPromise = new Promise<{ fileName: string; outputPath: string }>((resolve) => {
+    let resolveStart!: (result: { fileName: string; entryId: string }) => void
+    const startPromise = new Promise<{ fileName: string; entryId: string }>((resolve) => {
       resolveStart = resolve
     })
     mocks.ipcRequest.mockImplementation((route: string) => {
@@ -250,7 +263,7 @@ describe('PdfTranslationView', () => {
       '90'
     )
 
-    resolveStart({ fileName: 'paper.zh-CN.mono.pdf', outputPath: '/tmp/job/paper.zh-CN.mono.pdf' })
+    resolveStart({ fileName: 'paper.zh-CN.mono.pdf', entryId: 'entry-translated' })
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
   })
 
@@ -295,8 +308,8 @@ describe('PdfTranslationView', () => {
   })
 
   it('cancels an active job on unmount and leaves the output that wins the completion race alone', async () => {
-    let resolveStart!: (result: { fileName: string; outputPath: string }) => void
-    const startPromise = new Promise<{ fileName: string; outputPath: string }>((resolve) => {
+    let resolveStart!: (result: { fileName: string; entryId: string }) => void
+    const startPromise = new Promise<{ fileName: string; entryId: string }>((resolve) => {
       resolveStart = resolve
     })
     mocks.ipcRequest.mockImplementation((route: string) => {
@@ -329,7 +342,7 @@ describe('PdfTranslationView', () => {
       jobId: 'b289bad7-a813-4cf7-91c0-2a9dc82235b2'
     })
 
-    resolveStart({ fileName: 'paper.zh-CN.pdf', outputPath: '/tmp/files/entry-1.pdf' })
+    resolveStart({ fileName: 'paper.zh-CN.pdf', entryId: 'entry-1' })
     // A run that finishes after unmount already recorded itself in history and handed its
     // PDF to FileManager, so there is nothing left for the renderer to clean up.
     await waitFor(() => expect(mocks.ipcRequest).toHaveBeenCalledTimes(2))
@@ -345,7 +358,7 @@ describe('PdfTranslationView', () => {
         sourceLangCode="en-us"
         babelDocAvailability="available"
         babelDocInstalling={false}
-        restoredOutput={{ fileName: 'paper.zh-CN.pdf', outputPath: '/tmp/files/entry-1.pdf' as AbsoluteFilePath }}
+        restoredOutput={{ fileName: 'paper.zh-CN.pdf', entryId: 'entry-1' }}
         onClose={vi.fn()}
         onHandleChange={vi.fn()}
         onStatusChange={vi.fn()}
@@ -356,7 +369,7 @@ describe('PdfTranslationView', () => {
 
     const previews = screen.getAllByTestId('pdf-preview')
     expect(previews).toHaveLength(2)
-    expect(previews[1]).toHaveAttribute('data-file-path', '/tmp/files/entry-1.pdf')
+    expect(previews[1]).toHaveAttribute('data-entry-id', 'entry-1')
     expect(mocks.ipcRequest).not.toHaveBeenCalled()
   })
 

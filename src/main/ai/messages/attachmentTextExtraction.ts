@@ -38,7 +38,20 @@ export function noExtractableTextNote(filename: string): string {
 
 async function extract(entryId: FileEntryId, ext: string, signal?: AbortSignal): Promise<string | null> {
   const { content } = await application.get('FileManager').read(entryId, { encoding: 'binary' })
+  return extractDocumentTextFromBytes(content, ext, signal)
+}
 
+/**
+ * Extract plain text from bytes already in memory.
+ *
+ * Split out from {@link extract} so path-addressed reads (`file.extract_text`
+ * with a `path` handle) go through the same parsers as entry-addressed ones.
+ */
+export async function extractDocumentTextFromBytes(
+  content: Uint8Array,
+  ext: string,
+  signal?: AbortSignal
+): Promise<string | null> {
   if (ext === 'pdf') return (await extractPdfText(content)).trim()
 
   if (ext === 'doc') return extractLegacyDocText(Buffer.from(content))

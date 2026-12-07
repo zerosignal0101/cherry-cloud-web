@@ -497,7 +497,7 @@ const FileHistoryBody: FC<{ item: DisplayedTranslateHistoryItem; onReuse: (files
       .then((loaded) => {
         if (!active) return
         setFiles(loaded)
-        if (!loaded.target?.path) toast.error(t('translate.history.file.unavailable'))
+        if (!loaded.target) toast.error(t('translate.history.file.unavailable'))
       })
       .catch((error) => {
         logger.error('Failed to load the files of a translate history entry', error as Error)
@@ -511,8 +511,7 @@ const FileHistoryBody: FC<{ item: DisplayedTranslateHistoryItem; onReuse: (files
 
   const source = files?.source ?? null
   const target = files?.target ?? null
-  const targetPath = target?.path ?? null
-  const canPreview = isPdfTranslation(item) && Boolean(source?.path && targetPath)
+  const canPreview = isPdfTranslation(item) && Boolean(source && target)
 
   const runFileAction = useCallback(
     async (action: () => Promise<void>, failureMessage: string) => {
@@ -542,12 +541,12 @@ const FileHistoryBody: FC<{ item: DisplayedTranslateHistoryItem; onReuse: (files
         )}
       </TranslationFileCard>
       <TranslationFileCard label={t('translate.history.file.target')} fileName={item.targetText} highlighted>
-        {targetPath && (
+        {target && (
           <IconButton
             size="sm"
             onClick={() =>
               void runFileAction(
-                () => saveTranslationFileAs(targetPath, item.targetText),
+                () => saveTranslationFileAs(target.entryId, item.targetText),
                 'Failed to export a translated file'
               )
             }

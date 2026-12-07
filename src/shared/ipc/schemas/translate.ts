@@ -1,8 +1,8 @@
 import * as z from 'zod'
 
 import { type TranslateLangCode, TranslateLangCodeSchema } from '@shared/data/preference/preferenceTypes'
+import { FileEntryIdSchema, FileHandleSchema } from '@shared/data/types/file'
 import { UniqueModelIdSchema } from '@shared/data/types/model'
-import { AbsoluteFilePathSchema } from '@shared/types/file'
 
 import { defineRoute } from '../define'
 
@@ -26,7 +26,13 @@ export const translateRequestSchemas = {
   }),
   'translate.pdf.start': defineRoute({
     input: pdfJobInputSchema.extend({
-      sourcePath: AbsoluteFilePathSchema,
+      /**
+       * The source PDF. Uploads only exist as a file entry, so the service resolves
+       * the physical path itself instead of trusting a renderer-supplied path.
+       */
+      source: FileHandleSchema,
+      /** Display name, used for history and the translated file's name. */
+      sourceName: z.string().min(1),
       sourceLangCode: z.union([z.literal('auto'), TranslateLangCodeSchema]),
       targetLangCode: TranslateLangCodeSchema.refine((code) => code !== 'unknown', {
         message: 'targetLangCode must be a concrete language, not "unknown"'
@@ -34,11 +40,10 @@ export const translateRequestSchemas = {
       modelId: UniqueModelIdSchema
     }),
     /**
-     * `outputPath` is the translated PDF's managed location — the run records itself in
-     * translate history and hands the artifact to FileManager, so there is no temp file
-     * for the renderer to clean up (hence no `translate.pdf.cleanup` companion route).
+     * The translated PDF is handed to FileManager and recorded in translate history,
+     * so the renderer addresses it by entry id (`/media/:id`) rather than a host path.
      */
-    output: z.strictObject({ outputPath: AbsoluteFilePathSchema, fileName: z.string().min(1) })
+    output: z.strictObject({ entryId: FileEntryIdSchema, fileName: z.string().min(1) })
   }),
   'translate.pdf.cancel': defineRoute({ input: pdfJobInputSchema, output: z.void() })
 }
