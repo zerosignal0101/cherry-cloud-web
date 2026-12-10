@@ -665,6 +665,17 @@ export default function ComposerSurfaceRuntime({
   // that trails the document by a render — the normal case during IME composition — is recognized
   // as stale instead of being written back over the newer document.
   const lastEmittedTextRef = useRef<string | null>(null)
+  // A `text` prop rendered before an imperative document write is stale: replaying it would erase
+  // the newer document (the first edit of a just-sent message landed on an empty editor because
+  // the prop still held the cleared text). Writes bump the revision and every render snapshots
+  // it, so the text sync effect can tell a stale prop from a genuinely external replacement.
+  const documentWriteRevisionRef = useRef(0)
+  const renderedDocumentWriteRevisionRef = useRef(0)
+  // Snapshots the revision at commit time. Descendant layout effects run before the owning
+  // composer's, so a restore that writes in its own layout effect still leaves the snapshot older.
+  useLayoutEffect(() => {
+    renderedDocumentWriteRevisionRef.current = documentWriteRevisionRef.current
+  })
   // The most recent full document serialization; served by getDraft() once the editor is gone.
   const lastSerializedDraftRef = useRef<ComposerSerializedDraft | null>(null)
   const inputListenersRef = useRef(new Set<(event?: QuickPanelInputEvent) => void>())
@@ -788,7 +799,10 @@ export default function ComposerSurfaceRuntime({
       pendingLocalTextEchoRef.current = nextText
       onTextChange(nextText)
       const nextContent = createPromptVariableContent(nextText)
-      if (editor) setComposerEditorContent(editor, lastSerializedDraftRef, nextContent)
+      if (editor) {
+        documentWriteRevisionRef.current += 1
+        setComposerEditorContent(editor, lastSerializedDraftRef, nextContent)
+      }
     },
     [onTextChange]
   )
@@ -1021,6 +1035,7 @@ export default function ComposerSurfaceRuntime({
 
       textRef.current = draft.text
       pendingLocalTextEchoRef.current = null
+      documentWriteRevisionRef.current += 1
       setComposerEditorContent(
         editor,
         lastSerializedDraftRef,
@@ -2039,6 +2054,9 @@ export default function ComposerSurfaceRuntime({
     // render, and rebuilding the document mid-composition drops the caret back into stale text —
     // which aborts the pinyin session the user is in the middle of.
     if (editor.view.composing) return
+    // A document write landed after this render, so `text` predates it. The render that follows
+    // the write carries the matching value; writing this stale one back would wipe the document.
+    if (documentWriteRevisionRef.current !== renderedDocumentWriteRevisionRef.current) return
     const currentText = serializeComposerDocument(editor).text
     if (currentText === text) {
       pendingLocalTextEchoRef.current = null
