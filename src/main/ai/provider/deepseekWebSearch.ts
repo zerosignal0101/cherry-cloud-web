@@ -21,11 +21,49 @@
  */
 
 import { WEB_FETCH_TOOL_NAME } from '@shared/ai/builtinTools'
+import { ENDPOINT_TYPE, type EndpointType, type Model } from '@shared/data/types/model'
+import type { Provider } from '@shared/data/types/provider'
+import { getRawModelId } from '@shared/utils/model'
+import { matchesPreset } from '@shared/utils/provider'
 
 /** Models documented to run the plain Responses `web_search` tool. */
 const NATIVE_WEB_SEARCH_MODEL = /^deepseek-v4-pro(?:[-.]|$)/
 
-export function rewriteDeepSeekWebSearchBody(body: BodyInit | null | undefined): BodyInit | null | undefined {
+/**
+ * Request-scoped header marking a chat request that should always carry
+ * DeepSeek's server URL reader, even when web search is off. The provider fetch
+ * wrapper consumes and strips it before the request reaches the API.
+ */
+export const DEEPSEEK_READ_URL_BASELINE_HEADER = 'x-cherry-deepseek-read-url'
+
+/**
+ * Whether this DeepSeek model/endpoint needs the body rewrite
+ * (`deepseek_web_search` / `deepseek_read_url`) rather than the native
+ * Responses `web_search` tool.
+ */
+export function usesDeepSeekServerWebTools(
+  model: Model,
+  provider: Pick<Provider, 'id' | 'presetProviderId'>,
+  endpointType: EndpointType | undefined
+): boolean {
+  if (endpointType !== ENDPOINT_TYPE.OPENAI_RESPONSES) return false
+  if (!matchesPreset(provider, 'deepseek')) return false
+  return !NATIVE_WEB_SEARCH_MODEL.test(getRawModelId(model))
+}
+
+export interface DeepSeekWebSearchRewriteOptions {
+  /**
+   * Keep the server reader tool declared even when the request carries no
+   * `web_search` tool. Toggling search then only adds/removes
+   * `deepseek_web_search`, leaving the prompt prefix stable for context caching.
+   */
+  ensureReadUrl?: boolean
+}
+
+export function rewriteDeepSeekWebSearchBody(
+  body: BodyInit | null | undefined,
+  options: DeepSeekWebSearchRewriteOptions = {}
+): BodyInit | null | undefined {
   if (typeof body !== 'string') return body
 
   let json: Record<string, unknown>
@@ -35,28 +73,23 @@ export function rewriteDeepSeekWebSearchBody(body: BodyInit | null | undefined):
     return body
   }
 
-  if (!Array.isArray(json.tools)) return body
   // deepseek-v4-pro runs the plain web_search tool; leave it untouched.
   if (typeof json.model === 'string' && NATIVE_WEB_SEARCH_MODEL.test(json.model)) return body
 
-  const tools = json.tools as Array<{ type?: string; name?: string }>
-  if (!tools.some((tool) => tool?.type === 'web_search')) return body
+  const tools = Array.isArray(json.tools) ? (json.tools as Array<{ type?: string; name?: string }>) : []
+  const hasWebSearch = tools.some((tool) => tool?.type === 'web_search')
+  if (!hasWebSearch && options.ensureReadUrl !== true) return body
 
   const rewritten: Array<{ type?: string; name?: string }> = []
-  let readerDeclared = tools.some((tool) => tool?.type === 'deepseek_read_url')
+  // Keep the server reader as a constant baseline when requested, and append
+  // search after it, so search on/off requests share the same prompt prefix.
+  rewritten.push({ type: 'deepseek_read_url' })
+  if (hasWebSearch) rewritten.push({ type: 'deepseek_web_search' })
   for (const tool of tools) {
-    if (tool?.type === 'web_search') {
-      rewritten.push({ type: 'deepseek_web_search' })
-      continue
-    }
-    if (tool?.type === 'function' && tool?.name === WEB_FETCH_TOOL_NAME) {
-      // First client fetch becomes the server reader; duplicates are dropped.
-      if (!readerDeclared) {
-        rewritten.push({ type: 'deepseek_read_url' })
-        readerDeclared = true
-      }
-      continue
-    }
+    if (!tool) continue
+    if (tool.type === 'web_search' || tool.type === 'deepseek_web_search' || tool.type === 'deepseek_read_url') continue
+    // Client fetch is replaced by the server reader above; duplicates are dropped.
+    if (tool.type === 'function' && tool.name === WEB_FETCH_TOOL_NAME) continue
     rewritten.push(tool)
   }
 

@@ -1402,6 +1402,74 @@ describe('buildAgentParams web-tool routing', () => {
     expect(result.tools?.web_search).toBe(clientSearchEntry.tool)
     expect(result.plugins.some((plugin) => plugin.name === 'webSearch')).toBe(false)
   })
+  it('keeps DeepSeek Flash prompt and read_url baseline stable across the web-search toggle', async () => {
+    resolveProviderAiSdkConfigMock.mockResolvedValue({
+      config: { providerId: 'openai', providerSettings: {} },
+      credentialReceipt: { attribution: 'unknown' }
+    })
+    const preferences = new Map<string, unknown>([
+      ['app.developer_mode.enabled', false],
+      ['chat.web_search.model_tools_preferred', true],
+      ['chat.web_search.default_search_keywords_provider', null],
+      ['chat.web_search.default_fetch_urls_provider', 'jina'],
+      ['chat.web_search.provider_overrides', {}],
+      ['chat.web_search.max_results', 5],
+      ['chat.web_search.exclude_domains', []]
+    ])
+    preferenceGetMock.mockImplementation((key: string) => preferences.get(key) ?? null)
+    registry.register(clientFetchEntry)
+
+    const deepseekProvider = makeProvider({
+      id: 'deepseek',
+      presetProviderId: 'deepseek',
+      defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_RESPONSES,
+      endpointConfigs: {
+        [ENDPOINT_TYPE.OPENAI_RESPONSES]: { adapterFamily: 'openai' }
+      },
+      serverTools: [
+        {
+          id: SERVER_TOOL.WEB_SEARCH,
+          modelScope: 'model-dependent',
+          endpointTypes: [ENDPOINT_TYPE.OPENAI_RESPONSES]
+        }
+      ]
+    })
+    const flashModel = makeModel({
+      id: 'deepseek::deepseek-flash',
+      providerId: 'deepseek',
+      apiModelId: 'deepseek-flash',
+      name: 'deepseek-flash',
+      endpointTypes: [ENDPOINT_TYPE.OPENAI_RESPONSES],
+      capabilities: [MODEL_CAPABILITY.FUNCTION_CALL]
+    })
+
+    const build = (enableWebSearch: boolean) =>
+      buildAgentParams({
+        request: { conversation: CONVERSATION },
+        signal: undefined,
+        provider: deepseekProvider,
+        model: flashModel,
+        assistant: makeAssistant({ settings: { enableWebSearch } })
+      })
+
+    const off = await build(false)
+    const on = await build(true)
+
+    expect(off.system).toContain('<citations>')
+    expect(off.system).toContain('<current-date>')
+    expect(on.system).toBe(off.system)
+    expect((off.sdkConfig.providerSettings as { headers?: Record<string, string> }).headers).toMatchObject({
+      'x-cherry-deepseek-read-url': '1'
+    })
+    expect((on.sdkConfig.providerSettings as { headers?: Record<string, string> }).headers).toMatchObject({
+      'x-cherry-deepseek-read-url': '1'
+    })
+    expect(off.plugins.some((plugin) => plugin.name === 'webSearch')).toBe(false)
+    expect(on.plugins.some((plugin) => plugin.name === 'webSearch')).toBe(true)
+    expect(off.tools?.web_fetch).toBeUndefined()
+    expect(on.tools?.web_fetch).toBe(clientFetchEntry.tool)
+  })
+
   it('disables Responses storage for assistant-backed calls too', async () => {
     resolveProviderAiSdkConfigMock.mockResolvedValue({
       config: { providerId: 'openai', providerSettings: {} },

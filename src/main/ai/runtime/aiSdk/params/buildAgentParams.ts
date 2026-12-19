@@ -46,6 +46,7 @@ import type { FileAttachmentRef } from '../../../messages/attachmentTypes'
 import { collectRetainedContext, type RetainedContext } from '../../../messages/retainedContext'
 import { applyHttpTrace, type AgentRuntimeTraceContext } from '../../../observability'
 import type { ServingCredentialReceipt } from '../../../provider/credential'
+import { DEEPSEEK_READ_URL_BASELINE_HEADER, usesDeepSeekServerWebTools } from '../../../provider/deepseekWebSearch'
 import { resolveAiSdkProviderId, resolveEffectiveEndpoint } from '../../../provider/endpoint'
 import { resolveSdkConfig } from '../../../provider/sdkConfig'
 import type { RequestContext } from '../../../tools/adapters/aiSdk/context'
@@ -144,6 +145,20 @@ export async function buildAgentParams(input: BuildAgentParamsInput): Promise<Bu
     resolvedEndpoint,
     request.apiKeyOverride
   )
+  // DeepSeek Flash's server web tools switch the request into a different
+  // prompt/tool template when the first server tool appears, so toggling search
+  // between turns resets the context cache. Keep the server URL reader as a
+  // constant baseline (chat-demo's shape) and let the toggle only add/remove
+  // `deepseek_web_search`; the system prompt's web sections stay equally stable.
+  const deepSeekWebToolBaseline =
+    input.assistant !== undefined &&
+    request.contextOwner !== 'caller' &&
+    request.disableTools !== true &&
+    usesDeepSeekServerWebTools(model, provider, resolvedEndpoint.endpointType)
+  if (deepSeekWebToolBaseline) {
+    const settings = sdkConfig.providerSettings as { headers?: Record<string, string | undefined> }
+    settings.headers = { ...settings.headers, [DEEPSEEK_READ_URL_BASELINE_HEADER]: '1' }
+  }
   applyHttpTrace(sdkConfig.providerSettings, {
     topicId: input.traceContext?.topicId ?? request.conversation.topicId,
     modelName: model.name ?? model.id
@@ -361,8 +376,8 @@ export async function buildAgentParams(input: BuildAgentParamsInput): Promise<Bu
             model,
             tools,
             deferredEntries,
-            hasCitableTools,
-            webSearchEnabled: finalWebToolRoutes.webSearch !== 'none',
+            hasCitableTools: hasCitableTools || deepSeekWebToolBaseline,
+            webSearchEnabled: finalWebToolRoutes.webSearch !== 'none' || deepSeekWebToolBaseline,
             mcpInstructions
           })
   const options = buildAgentOptions(

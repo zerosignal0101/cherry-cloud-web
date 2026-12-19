@@ -30,6 +30,7 @@ import { resolveImageTransport } from '../custom/imageTransportRegistry'
 import { createNewApi, type NewApiProviderSettings } from '../custom/newapiProvider'
 import { buildVendorProviderOptions } from '../custom/wire/buildImageRequest'
 import { WIRE_REGISTRY } from '../custom/wire/wireProfile'
+import { DEEPSEEK_READ_URL_BASELINE_HEADER } from '../deepseekWebSearch'
 import { resolveWireModelId } from '../endpoint'
 
 // Key-backed builders resolve their serving API key lazily; Vertex/Bedrock read
@@ -2115,6 +2116,44 @@ describe('providerToAiSdkConfig — builder dispatch matrix', () => {
 
       expect(config.providerId).toBe('deepseek')
       expect((config.providerSettings as Record<string, unknown>).apiKey).toBe('sk-test-key')
+    })
+
+    it('adds the DeepSeek read_url baseline from the request header and strips the header', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+      vi.stubGlobal('fetch', fetchMock)
+      const provider = makeProvider({
+        id: 'deepseek',
+        presetProviderId: 'deepseek',
+        defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_RESPONSES,
+        endpointConfigs: {
+          [ENDPOINT_TYPE.OPENAI_RESPONSES]: {
+            baseUrl: 'https://api.deepseek.com',
+            adapterFamily: 'openai'
+          }
+        }
+      })
+      const model = makeModel({
+        providerId: 'deepseek',
+        apiModelId: 'deepseek-flash',
+        name: 'DeepSeek V4.1 Flash',
+        endpointTypes: [ENDPOINT_TYPE.OPENAI_RESPONSES]
+      })
+      const config = await providerToAiSdkConfig(provider, model)
+      const settings = config.providerSettings as Record<string, unknown>
+      const fetch = settings.fetch as typeof globalThis.fetch
+
+      await fetch('https://api.deepseek.com/responses', {
+        method: 'POST',
+        headers: { [DEEPSEEK_READ_URL_BASELINE_HEADER]: '1', 'x-other': 'keep' },
+        body: JSON.stringify({ model: 'deepseek-flash', tools: [{ type: 'function', name: 'fs_read' }] })
+      })
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const sent = fetchMock.mock.calls[0][0] as Request
+      const requestBody = JSON.parse(await sent.text())
+      expect(requestBody.tools).toEqual([{ type: 'deepseek_read_url' }, { type: 'function', name: 'fs_read' }])
+      expect(sent.headers.has(DEEPSEEK_READ_URL_BASELINE_HEADER)).toBe(false)
+      expect(sent.headers.get('x-other')).toBe('keep')
     })
   })
 

@@ -57,7 +57,7 @@ import type { ServingAuthMethod, ServingCredentialReceipt } from './credential'
 import { normalizeComfyuiBaseUrl } from './custom/comfyui/comfyuiHttp'
 import { appendDashScopeWebExtractor } from './custom/dashscope/dashscopeWebExtractor'
 import { dmxapiUsesCustomTransport } from './custom/dmxapi/dmxapiImageRouting'
-import { rewriteDeepSeekWebSearchBody } from './deepseekWebSearch'
+import { DEEPSEEK_READ_URL_BASELINE_HEADER, rewriteDeepSeekWebSearchBody } from './deepseekWebSearch'
 import { resolveAiSdkProviderId, type ResolvedEndpoint, resolveEffectiveEndpoint } from './endpoint'
 import { buildGrokCliRequestHeaders, rewriteGrokCliResponsesBody } from './grokCli'
 import { transformLmStudioRequestBody } from './lmstudio'
@@ -360,8 +360,17 @@ export async function resolveProviderAiSdkConfig(
       match: (p, id) => id === 'openai' && matchesPreset(p, SystemProviderIds.deepseek),
       build: withSelectedApiKey((ctx) => {
         const config = buildGenericProviderConfig(ctx)
-        config.providerSettings.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
-          customFetch(input, { ...init, body: rewriteDeepSeekWebSearchBody(init?.body) })
+        config.providerSettings.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+          const headers = init?.headers ? new Headers(init.headers) : undefined
+          const baselineHeader = headers?.get(DEEPSEEK_READ_URL_BASELINE_HEADER)
+          const ensureReadUrl = baselineHeader === '1'
+          if (headers && baselineHeader !== null) headers.delete(DEEPSEEK_READ_URL_BASELINE_HEADER)
+          return customFetch(input, {
+            ...init,
+            ...(headers && baselineHeader !== null ? { headers } : {}),
+            body: rewriteDeepSeekWebSearchBody(init?.body, { ensureReadUrl })
+          })
+        }
         return config
       })
     },
