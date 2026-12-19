@@ -23,7 +23,6 @@ import type {
   RawContentBlockDeltaEvent,
   RawContentBlockStartEvent,
   RawContentBlockStopEvent,
-  RawMessageDeltaEvent,
   RawMessageStartEvent,
   RawMessageStopEvent,
   RawMessageStreamEvent,
@@ -59,10 +58,7 @@ const NULL_INFERENCE_GEO = null
 const NULL_SERVICE_TIER = null
 const NULL_CONTAINER = null
 
-type ThinkingUsage = { output_tokens_details?: { thinking_tokens: number } }
-type AnthropicStreamEvent =
-  | Exclude<RawMessageStreamEvent, RawMessageDeltaEvent>
-  | (Omit<RawMessageDeltaEvent, 'usage'> & { usage: MessageDeltaUsage & ThinkingUsage })
+type AnthropicStreamEvent = RawMessageStreamEvent
 
 /**
  * Adapter that converts AI SDK fullStream events to Anthropic SSE events
@@ -98,6 +94,7 @@ export class AiSdkToAnthropicSse extends BaseStreamAdapter<AnthropicStreamEvent>
       cache_creation_input_tokens: 0,
       cache_read_input_tokens: 0,
       inference_geo: NULL_INFERENCE_GEO,
+      output_tokens_details: null,
       server_tool_use: null,
       service_tier: NULL_SERVICE_TIER
     }
@@ -108,6 +105,7 @@ export class AiSdkToAnthropicSse extends BaseStreamAdapter<AnthropicStreamEvent>
       role: 'assistant',
       content: [],
       container: NULL_CONTAINER,
+      diagnostics: null,
       model: this.state.model,
       stop_details: null,
       stop_reason: null,
@@ -521,11 +519,10 @@ export class AiSdkToAnthropicSse extends BaseStreamAdapter<AnthropicStreamEvent>
 
     // Emit message_delta with final stop reason and usage
     const inputUsage = this.splitAnthropicInputUsage()
-    const usage: MessageDeltaUsage & ThinkingUsage = {
+    const usage: MessageDeltaUsage = {
       output_tokens: this.state.outputTokens,
-      ...(this.state.reasoningTokens !== undefined
-        ? { output_tokens_details: { thinking_tokens: this.state.reasoningTokens } }
-        : {}),
+      output_tokens_details:
+        this.state.reasoningTokens !== undefined ? { thinking_tokens: this.state.reasoningTokens } : null,
       input_tokens: inputUsage.inputTokens,
       // The usage projection carries cache reads/writes on `inputTokenDetails`
       // (split above); there is no breakdown when the runtime reports totals only.
@@ -603,6 +600,7 @@ export class AiSdkToAnthropicSse extends BaseStreamAdapter<AnthropicStreamEvent>
       role: 'assistant',
       content,
       container: NULL_CONTAINER,
+      diagnostics: null,
       model: this.state.model,
       stop_details: null,
       stop_reason: (this.state.stopReason as StopReason) || 'end_turn',
@@ -610,9 +608,8 @@ export class AiSdkToAnthropicSse extends BaseStreamAdapter<AnthropicStreamEvent>
       usage: {
         input_tokens: inputUsage.inputTokens,
         output_tokens: this.state.outputTokens,
-        ...(this.state.reasoningTokens !== undefined
-          ? { output_tokens_details: { thinking_tokens: this.state.reasoningTokens } }
-          : {}),
+        output_tokens_details:
+          this.state.reasoningTokens !== undefined ? { thinking_tokens: this.state.reasoningTokens } : null,
         cache_creation: NULL_CACHE_CREATION,
         cache_creation_input_tokens: inputUsage.cacheCreationInputTokens,
         cache_read_input_tokens: inputUsage.cacheReadInputTokens ?? 0,
