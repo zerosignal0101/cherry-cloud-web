@@ -96,6 +96,7 @@ export const isTextToImageModel = (model: Model): boolean =>
   !model.capabilities.includes(MODEL_CAPABILITY.REASONING)
 
 export const isNonChatModel = (model: Model): boolean =>
+  model.supportsChat === false ||
   endpointImpliedCapability(model.endpointTypes?.[0]) != null ||
   isEmbeddingModel(model) ||
   isRerankModel(model) ||
@@ -115,7 +116,7 @@ export const isNonChatModel = (model: Model): boolean =>
  */
 export const isGatewayRoutableModel = (model: Model): boolean => {
   if (model.providerId.includes(':') || isNonChatModel(model)) return false
-  return !isManagedCherryAiDefaultModel(model.providerId, getRawModelId(model))
+  return !isManagedCherryAiDefaultModel(model.providerId, getMatchableModelId(model))
 }
 
 /** Models the public API gateway and Code Mate may expose. */
@@ -173,7 +174,7 @@ export const isSupportTopPModel = (model: Model): boolean =>
 /** Whether temperature and top_p are mutually exclusive for this model */
 export const isTemperatureTopPMutuallyExclusiveModel = (model: Model): boolean => {
   // Claude 4.5 reasoning models require this constraint
-  const id = getMatchableModelId(model)
+  const id = stripClaudeContextMarker(getMatchableModelId(model))
   return /claude-(sonnet|opus|haiku)-4(-|.)5(?:-[\w-]+)?$/i.test(getLowerBaseModelName(id, '/'))
 }
 
@@ -331,25 +332,25 @@ export const isSupportedThinkingTokenClaudeModel = (model: Model): boolean =>
 
 /** Check if model is Claude 4 series */
 export const isClaude4SeriesModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
+  const id = getLowerBaseModelName(stripClaudeContextMarker(getMatchableModelId(model)), '/')
   return /claude-(sonnet|opus|haiku)-4(?:[.-]\d+)?(?:[@\-:][\w\-:]+)?$/i.test(id)
 }
 
 /** Check if model is Claude 4.6 series */
 export const isClaude46SeriesModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
+  const id = getLowerBaseModelName(stripClaudeContextMarker(getMatchableModelId(model)), '/')
   return /(?:anthropic\.)?claude-(?:opus|sonnet)-4[.-]6(?:[@\-:][\w\-:]+)?$/i.test(id)
 }
 
 /** Check if model is Claude Opus 4.7. Rejects temperature/top_p/top_k and natively supports xhigh reasoning effort. */
 export const isClaude47SeriesModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
+  const id = getLowerBaseModelName(stripClaudeContextMarker(getMatchableModelId(model)), '/')
   return /(?:anthropic\.)?claude-opus-4[.-]7(?:[@\-:][\w\-:]+)?$/i.test(id)
 }
 
 /** Check if model rejects temperature/top_p/top_k: Claude Opus 4.7+, Claude 5.x, Fable and Mythos. */
 export const isClaudeFixedSamplingModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(stripClaudeContextMarker(getMatchableModelId(model)).trimStart(), '/')
+  const id = getLowerBaseModelName(stripClaudeContextMarker(getMatchableModelId(model)).trimStart())
   return /(?:anthropic\.)?claude-(?:opus-4[.-](?:[7-9]|1\d)|(?:opus|sonnet|haiku|fable|mythos)-[5-9](?:[.-]\d+)?|(?:fable|mythos)-(?:latest|preview))(?:[@\-:][\w\-:]+|\[[^\]]+\])?$/i.test(
     id
   )
@@ -357,7 +358,7 @@ export const isClaudeFixedSamplingModel = (model: Model): boolean => {
 
 /** Check if model is Claude 4.5 reasoning */
 export const isClaude45ReasoningModel = (model: Model): boolean => {
-  const id = getLowerBaseModelName(getMatchableModelId(model), '/')
+  const id = getLowerBaseModelName(stripClaudeContextMarker(getMatchableModelId(model)), '/')
   return /claude-(sonnet|opus|haiku)-4(-|.)5(?:-[\w-]+)?$/i.test(id)
 }
 
