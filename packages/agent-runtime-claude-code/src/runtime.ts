@@ -155,7 +155,12 @@ export function createClaudeCodeRuntime(options: ClaudeCodeRuntimeOptions): Clau
         setPermissionMode: (mode) =>
           released || agentId
             ? Promise.resolve(rejected('setPermissionMode', agentId ? 'child-control' : 'released'))
-            : owner.control(projection, 'setPermissionMode', (query) => query.setPermissionMode(mode)),
+            : owner.control(projection, 'setPermissionMode', async (query) => {
+                const applied = await query.setPermissionMode(mode)
+                if (applied?.mode !== undefined && applied.mode !== mode) {
+                  throw new Error(`Claude Code did not confirm permission mode ${mode}`)
+                }
+              }),
         submit,
         observe,
         archive: (options) =>

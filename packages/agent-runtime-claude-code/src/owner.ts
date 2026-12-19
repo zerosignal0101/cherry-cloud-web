@@ -605,6 +605,7 @@ export class ClaudeOwner {
         case 'elicitation_complete':
         case 'mirror_error':
         case 'informational':
+        case 'session_writes_lost':
           break
         default: {
           const exhaustive: never = message

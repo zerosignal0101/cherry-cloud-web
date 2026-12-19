@@ -124,11 +124,8 @@ export function projectBlock(block: NativeBlock, partial: boolean): ProjectedBlo
           }
         case 'content':
           return undefined
-        default: {
-          const exhaustive: never = source
-          void exhaustive
+        default:
           return undefined
-        }
       }
     }
     // These native references/control blocks have no resolved public display part.
@@ -136,11 +133,8 @@ export function projectBlock(block: NativeBlock, partial: boolean): ProjectedBlo
     case 'container_upload':
     case 'compaction':
       return undefined
-    default: {
-      const exhaustive: never = block
-      void exhaustive
+    default:
       return undefined
-    }
   }
 }
 
