@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { addNote } from '@renderer/services/NotesService'
+import { addNote, delNode } from '@renderer/services/NotesService'
 import { toast } from '@renderer/services/toast'
 import type { RenameNote } from '@renderer/types/note'
 
@@ -347,10 +347,12 @@ vi.mock('../NotesSettings', () => ({
 vi.mock('../NotesSidebar', () => ({
   default: ({
     onSelectNode,
+    onDeleteNode,
     onRenameNode,
     onLocateNoteLine
   }: {
     onSelectNode: (node: typeof mocks.noteNode) => void
+    onDeleteNode: (nodeId: string) => void
     onRenameNode: RenameNote
     onLocateNoteLine: (noteId: string, match: { lineNumber: number; lineContent: string }) => void
   }) => {
@@ -359,6 +361,9 @@ vi.mock('../NotesSidebar', () => ({
       <>
         <button type="button" onClick={() => onSelectNode(mocks.noteNode)}>
           select current note
+        </button>
+        <button type="button" onClick={() => onDeleteNode(mocks.noteNode.id)}>
+          delete current note
         </button>
         <button
           type="button"
@@ -788,6 +793,28 @@ describe('NotesPage print payloads', () => {
     expect(screen.getByTestId('notes-editor')).toHaveAttribute('data-current-content', 'recoverable draft')
     expect(mocks.discardSession).not.toHaveBeenCalled()
     expect(mocks.setActiveFilePath).not.toHaveBeenCalledWith(undefined)
+  })
+
+  it('detaches the active note before deleting so mutation revalidation never reads the removed path', async () => {
+    mocks.showWorkspace = true
+    const user = userEvent.setup()
+    await renderReadyNotesPage()
+    const calls: string[] = []
+    mocks.setActiveFilePath.mockImplementationOnce((path?: string) => {
+      calls.push(`active:${path ?? 'none'}`)
+    })
+    vi.mocked(delNode).mockImplementationOnce(async () => {
+      calls.push('delete')
+    })
+    mocks.finishMutation.mockImplementationOnce(async () => {
+      calls.push('finish')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'delete current note' }))
+
+    await waitFor(() => expect(mocks.finishMutation).toHaveBeenCalled())
+    expect(calls).toEqual(['active:none', 'delete', 'finish'])
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('creates an untitled note from the empty editor using the canonical create flow', async () => {

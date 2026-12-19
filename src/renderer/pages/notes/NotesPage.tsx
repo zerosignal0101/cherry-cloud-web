@@ -604,15 +604,6 @@ const NotesPage: FC<NotesPageProps> = ({ notePath, onNoteOpened }) => {
         const metadataSnapshot = getMetadataSnapshot(nodeToDelete.externalPath, nodeToDelete.type === 'folder')
         await removePath(nodeToDelete.externalPath, nodeToDelete.type === 'folder')
 
-        try {
-          await delNode(nodeToDelete)
-        } catch (fileError) {
-          await restoreMetadataSnapshot(metadataSnapshot)
-          throw fileError
-        }
-
-        await prepared.finish()
-
         const normalizedActivePath = activeFilePath ? normalizePathValue(activeFilePath) : undefined
         const normalizedDeletePath = normalizePathValue(nodeToDelete.externalPath)
         const isActiveNode = normalizedActivePath === normalizedDeletePath
@@ -621,10 +612,24 @@ const NotesPage: FC<NotesPageProps> = ({ notePath, onNoteOpened }) => {
           normalizedActivePath &&
           normalizedActivePath.startsWith(`${normalizedDeletePath}/`)
 
+        // Detach the active editor before removing the file so the mutation's
+        // final revalidation never reads the deleted path and reports a load failure.
         if (isActiveNode || isActiveDescendant) {
           setActiveFilePath(undefined)
           editorRef.current?.clear()
         }
+
+        try {
+          await delNode(nodeToDelete)
+        } catch (fileError) {
+          if ((isActiveNode || isActiveDescendant) && activeFilePath) {
+            setActiveFilePath(AbsoluteFilePathSchema.parse(activeFilePath))
+          }
+          await restoreMetadataSnapshot(metadataSnapshot)
+          throw fileError
+        }
+
+        await prepared.finish()
 
         await refreshTree()
       } catch (error) {
