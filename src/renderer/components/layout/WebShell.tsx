@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { CalendarClock, FolderOpen, Languages, MessageSquare, Search, Settings } from 'lucide-react'
+import { CalendarClock, FolderOpen, Languages, MessageSquare, NotepadText, Search, Settings } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -19,14 +19,15 @@ interface NavItem {
 
 /**
  * The surfaces enabled so far. Everything else that the desktop renderer could
- * open (knowledge, agents, paintings, notes, mini-apps) is still deferred, so it
+ * open (knowledge, agents, paintings, mini-apps) is still deferred, so it
  * stays absent from every shell instead of leading to a page the server does not
- * serve. Translate and scheduled tasks joined the first-version set in M10 (see
- * docs/architecture/feature-migration.md).
+ * serve. Translate, scheduled tasks and notes joined the enabled set in M10/M11
+ * (see docs/architecture/feature-migration.md).
  */
 const NAV_ITEMS: NavItem[] = [
   { href: '/app/chat', icon: MessageSquare },
   { href: '/app/files', icon: FolderOpen },
+  { href: '/app/notes', icon: NotepadText },
   { href: '/app/translate', icon: Languages },
   { href: '/app/scheduled-tasks', icon: CalendarClock },
   { href: '/settings', icon: Settings }
