@@ -227,8 +227,14 @@ describe('server-tool model eligibility', () => {
       expect(route('deepseek-v4-pro', ENDPOINT_TYPE.ANTHROPIC_MESSAGES)).toBe('client')
     })
 
-    // The API accepts `web_search` for Flash but ignores it, so a server route leaves the model without search.
-    it.each(['deepseek-flash', 'deepseek-flash-latest', 'deepseek-v4-flash', 'deepseek-v4.1-flash', 'deepseek-v3.2'])(
+    // Local adaptation (Web fork): DeepSeek Flash's web_search is rewritten to
+    // deepseek_web_search in the request body, so it stays server-routed.
+    it('serves Flash on the Responses endpoint via the body rewrite', () => {
+      expect(route('deepseek-flash', ENDPOINT_TYPE.OPENAI_RESPONSES)).toBe('server')
+    })
+
+    // The API accepts `web_search` for these Flash variants but ignores it, so a server route leaves the model without search.
+    it.each(['deepseek-flash-latest', 'deepseek-v4-flash', 'deepseek-v4.1-flash', 'deepseek-v3.2'])(
       'uses the client search tool for %s',
       (modelId) => {
         expect(route(modelId, ENDPOINT_TYPE.OPENAI_RESPONSES)).toBe('client')

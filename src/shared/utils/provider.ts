@@ -254,6 +254,13 @@ function resolveServerToolEndpoint(
   return endpointType ?? model.endpointTypes?.[0] ?? provider.defaultChatEndpoint
 }
 
+// Local adaptation (Web fork): provider-registry 0.11.0 dropped `deepseek-flash`
+// from DeepSeek's `web-search` declaration because the OpenAI-shaped `web_search`
+// tool is ignored on Flash models. The fork rewrites that tool to DeepSeek's own
+// `deepseek_web_search` in the request body (`src/main/ai/provider/deepseekWebSearch.ts`),
+// so restore the Flash server route that registry 0.8.x declared.
+const LOCAL_DEEPSEEK_SERVER_SEARCH_MODEL_IDS = new Set(['deepseek-flash'])
+
 /** Model-side eligibility for a provider-native tool, compiled from the serving provider declaration. */
 export function isServerToolModelEligible(
   model: Model,
@@ -264,6 +271,14 @@ export function isServerToolModelEligible(
   if (isNonChatModel(model)) return false
 
   const rawId = getRawModelId(model)
+  if (
+    tool === SERVER_TOOL.WEB_SEARCH &&
+    matchesPreset(provider, 'deepseek') &&
+    LOCAL_DEEPSEEK_SERVER_SEARCH_MODEL_IDS.has(rawId) &&
+    (endpointType === undefined || endpointType === ENDPOINT_TYPE.OPENAI_RESPONSES)
+  ) {
+    return true
+  }
   // Prefer the runtime id when it owns generated declarations (e.g. zai
   // keeps its own GLM list while grouping under its preset zhipu);
   // otherwise fall back to the preset so user-copied providers without
