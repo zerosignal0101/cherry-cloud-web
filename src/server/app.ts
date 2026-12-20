@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 
 import fastifyCookie from '@fastify/cookie'
 import fastifyMultipart from '@fastify/multipart'
@@ -80,6 +80,9 @@ function isPublicPath(rawUrl: string): boolean {
     path.startsWith('/assets/') ||
     path === '/favicon.ico' ||
     path === '/apple-touch-icon.png' ||
+    path === '/manifest.webmanifest' ||
+    path === '/sw.js' ||
+    path.startsWith('/icons/') ||
     path.startsWith('/api/') ||
     path.startsWith('/media/')
   )
@@ -228,7 +231,18 @@ export async function buildApp(config: ServerConfig): Promise<FastifyInstance> {
 
   const hasWebBuild = existsSync(resolve(config.webDist, 'index.html'))
   if (hasWebBuild) {
-    await app.register(fastifyStatic, { root: config.webDist, wildcard: false })
+    await app.register(fastifyStatic, {
+      root: config.webDist,
+      wildcard: false,
+      setHeaders(reply, filePath) {
+        const name = basename(filePath)
+        if (name === 'sw.js' || name === 'manifest.webmanifest') {
+          // Both are fetched with their own caching rules by the browser; make
+          // sure a shell update is picked up on the next load.
+          reply.header('cache-control', 'no-cache')
+        }
+      }
+    })
   }
 
   /**

@@ -5,6 +5,7 @@ import '@renderer/assets/styles/theme-overrides.css'
 import { createRoot } from 'react-dom/client'
 
 import { installWebApi } from '@renderer/ipc/webApi'
+import { registerServiceWorker } from '@renderer/services/pwa'
 
 /**
  * The transport facade must exist before any application module is evaluated:
@@ -15,6 +16,7 @@ import { installWebApi } from '@renderer/ipc/webApi'
  * dynamically after the bridge is installed.
  */
 installWebApi()
+registerServiceWorker()
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
 

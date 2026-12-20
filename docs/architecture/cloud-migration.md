@@ -78,6 +78,7 @@
   - 登录页使用本地中英文字典；新增 i18n 静态键覆盖测试，校验 `en-US` 与 `zh-CN`。
   - 新增 Playwright 桌面 1440×900 与手机 390×844 主路径、`scripts/e2e-server.mjs` 临时数据目录启动脚本，以及 `docs/deployment.md`、systemd 与 Nginx 参考配置。
   - 已验证：`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build`、`pnpm test:e2e` 通过。
+- PWA 支持（扩展）：`src/renderer/public` 提供 `manifest.webmanifest`、`sw.js` 与 192/512/自适应图标，`index.html` 声明 manifest 与 iOS standalone 元信息，`entryPoint` 在构建产物中注册根作用域 Service Worker。Service Worker 只缓存静态壳与 `/assets/`、图标/清单，导航走网络优先并回退缓存的壳，完全绕过 `/api/`、`/media/` 与所有非 GET 请求；服务端对 `/manifest.webmanifest`、`/sw.js`、`/icons/*` 放行未登录读取，并给 `sw.js` 与 manifest 设置 `no-cache`。
 - 渲染进程不再引用 Electron 类型。`src/renderer/types/web-globals.d.ts` 只声明 `installWebApi()` 安装的 `window.electron` 兼容对象（平台/环境探测与空操作 IPC），不包含 Electron 运行时。
 - `pnpm lint` 目前只覆盖 `src/server`、`src/platform` 与脚本；`src/shared`、`src/renderer` 待 `window.api` 真实类型收敛后再纳入。
 - 新标签页：浏览器没有桌面端的独立窗口标签页，URL Shell 下调用 `openTab` 只会复用当前页面。侧栏对话条目的“在新标签页打开”改为 `window.open(url, '_blank', 'noopener,noreferrer')`，桌面构建仍走应用内新标签页。浏览器里“新窗口”与“新标签页”结果相同，重复的“从新窗口打开”菜单项已移除。全局搜索与历史记录行属于“在当前页选中该会话”，继续走 `openConversation` 原地导航；只有显式的新开动作才弹新页面。

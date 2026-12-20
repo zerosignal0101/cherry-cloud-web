@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -153,6 +153,30 @@ describe('login page and SPA gate', () => {
     expect((await app.inject({ method: 'GET', url: '/api/health' })).statusCode).toBe(200)
     // No web build in this config: the point is that the gate did not redirect.
     expect((await app.inject({ method: 'GET', url: '/assets/app.js' })).statusCode).not.toBe(302)
+  })
+
+  it('serves the PWA manifest, service worker and icons without a session', async () => {
+    const webDist = mkdtempSync(join(tmpdir(), 'ccw-auth-pwa-'))
+    tempDirs.push(webDist)
+    writeFileSync(join(webDist, 'index.html'), '<!doctype html><html><body><div id="root"></div></body></html>')
+    writeFileSync(join(webDist, 'manifest.webmanifest'), '{"name":"Cherry Studio"}')
+    writeFileSync(join(webDist, 'sw.js'), 'self.addEventListener("fetch", () => {})')
+    mkdirSync(join(webDist, 'icons'))
+    writeFileSync(join(webDist, 'icons', 'icon-192.png'), 'png')
+
+    const app = await createApp({ webDist })
+
+    const manifest = await app.inject({ method: 'GET', url: '/manifest.webmanifest' })
+    expect(manifest.statusCode).toBe(200)
+    expect(manifest.headers['content-type']).toContain('application/manifest+json')
+    expect(manifest.headers['cache-control']).toBe('no-cache')
+
+    const serviceWorker = await app.inject({ method: 'GET', url: '/sw.js' })
+    expect(serviceWorker.statusCode).toBe(200)
+    expect(serviceWorker.headers['cache-control']).toBe('no-cache')
+
+    const icon = await app.inject({ method: 'GET', url: '/icons/icon-192.png' })
+    expect(icon.statusCode).toBe(200)
   })
 })
 
